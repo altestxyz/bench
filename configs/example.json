@@ -1,0 +1,1 @@
+{"name": "qwen7b-L1-base-patch", "model": "qwen2.5-coder-7b", "endpoint": "local", "context_level": "L1", "adapter": "base", "format": "patch", "turn_cap": 2}
