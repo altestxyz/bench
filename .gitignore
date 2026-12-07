@@ -1,0 +1,11 @@
+# Secrets: never commit
+.env
+*.env
+kaggle.json
+**/kaggle.json
+secrets/
+# Run artefacts
+runs/logs/
+__pycache__/
+*.pyc
+.venv/
