@@ -1,0 +1,74 @@
+{
+ "tried": 5,
+ "found": [
+  {
+   "sha": "c8f86a3919",
+   "test_files": [
+    "tests/test_lineage.py"
+   ],
+   "heldback": [
+    "tests/test_lineage.py::TestLineage::test_parenthesized_query"
+   ],
+   "passed_with_fix": true,
+   "broke": [],
+   "seconds": 5.9
+  },
+  {
+   "sha": "3bf93e9181",
+   "test_files": [
+    "tests/dialects/test_doris.py"
+   ],
+   "heldback": [
+    "tests/dialects/test_doris.py::TestDoris::test_identity"
+   ],
+   "passed_with_fix": true,
+   "broke": [],
+   "seconds": 4.1
+  },
+  {
+   "sha": "f33d7b6d88",
+   "test_files": [
+    "tests/dialects/test_dialect.py",
+    "tests/dialects/test_doris.py"
+   ],
+   "heldback": [
+    "tests/dialects/test_dialect.py::TestDialect::test_cast",
+    "tests/dialects/test_dialect.py::TestDialect::test_time",
+    "tests/dialects/test_doris.py::TestDoris::test_timestamptz"
+   ],
+   "passed_with_fix": true,
+   "broke": [],
+   "seconds": 7.5
+  },
+  {
+   "sha": "f517592352",
+   "test_files": [
+    "tests/dialects/test_exasol.py"
+   ],
+   "heldback": [
+    "tests/dialects/test_exasol.py::TestExasol::test_exasol"
+   ],
+   "passed_with_fix": true,
+   "broke": [],
+   "seconds": 6.1
+  },
+  {
+   "sha": "647920df8d",
+   "test_files": [
+    "tests/dialects/test_bigquery.py",
+    "tests/dialects/test_duckdb.py",
+    "tests/test_parser.py"
+   ],
+   "heldback": [
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_array_agg",
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_bigquery",
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_select_without_from",
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_duckdb",
+    "tests/test_parser.py::TestParser::test_window_clause_without_from"
+   ],
+   "passed_with_fix": true,
+   "broke": [],
+   "seconds": 76.2
+  }
+ ]
+}
