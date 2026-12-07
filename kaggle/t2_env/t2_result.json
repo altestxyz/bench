@@ -1,0 +1,33 @@
+{
+ "python": "3.13.18",
+ "runs": [
+  {
+   "sha": "f51759235271199e939f95ae3d83eb4cd8e2d4d7",
+   "commits_visible": "1",
+   "install_rc": 0,
+   "install_s": 13.2,
+   "tests_rc": 1,
+   "tests_s": 180.0,
+   "tail": "ize_internal_names\nFAILED tests/test_optimizer.py::TestOptimizer::test_merge_subqueries - duckdb...\nFAILED tests/test_optimizer.py::TestOptimizer::test_qualify_columns - Asserti...\nFAILED tests/test_optimizer.py::TestOptimizer::test_qualify_parquet_alias_collision\nFAILED tests/test_optimizer.py::TestOptimizer::test_unnest_subqueries - duckd...\n5 failed, 1754 passed, 2 skipped in 174.74s (0:02:54)\n"
+  },
+  {
+   "sha": "c4f748e0d51c6d02d0ae60c3939fadb61e0f19a7",
+   "commits_visible": "1",
+   "install_rc": 0,
+   "install_s": 7.1,
+   "tests_rc": 1,
+   "tests_s": 169.4,
+   "tail": "ize_internal_names\nFAILED tests/test_optimizer.py::TestOptimizer::test_merge_subqueries - duckdb...\nFAILED tests/test_optimizer.py::TestOptimizer::test_qualify_columns - Asserti...\nFAILED tests/test_optimizer.py::TestOptimizer::test_qualify_parquet_alias_collision\nFAILED tests/test_optimizer.py::TestOptimizer::test_unnest_subqueries - duckd...\n5 failed, 1738 passed, 2 skipped in 166.66s (0:02:46)\n"
+  },
+  {
+   "sha": "1f6b51a1b8ac9313a9c4ee68cdc76a93b5686165",
+   "commits_visible": "1",
+   "install_rc": 0,
+   "install_s": 7.0,
+   "tests_rc": 1,
+   "tests_s": 170.4,
+   "tail": "ize_internal_names\nFAILED tests/test_optimizer.py::TestOptimizer::test_merge_subqueries - duckdb...\nFAILED tests/test_optimizer.py::TestOptimizer::test_qualify_columns - Asserti...\nFAILED tests/test_optimizer.py::TestOptimizer::test_qualify_parquet_alias_collision\nFAILED tests/test_optimizer.py::TestOptimizer::test_unnest_subqueries - duckd...\n5 failed, 1726 passed, 2 skipped in 167.67s (0:02:47)\n"
+  }
+ ],
+ "clone_s": 16.9
+}
