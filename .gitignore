@@ -9,3 +9,4 @@ runs/logs/
 __pycache__/
 *.pyc
 .venv/
+kaggle/*/out/
