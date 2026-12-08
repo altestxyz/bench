@@ -1,6 +1,28 @@
 # Task review: sqlglot (29 tasks)
 
-For each task, read the prompt the agent will get, then set `Decision:` to `keep` or `drop`. You may edit the prompt inside its ~~~~ block; edits are leak-checked again on apply. Drop a task if the prompt gives away the fix, is too vague to act on, or the reproduction looks wrong.
+**What this is.** Each section below is one test task for a coding agent, made from a real
+fix in the repo's history. The agent sees only the text in the grey box (the "prompt"), then has to fix the
+library so the hidden tests pass. A bad prompt makes a bad test, so each one needs a check.
+
+**What Claude did.** It read every prompt and filled in a recommendation: `Decision: keep` or `Decision: drop`,
+with the reason just above it. Where a prompt was unclear or gave the answer away, it rewrote it
+and says so in the reason.
+
+**What you do.**
+1. Skim the reasons. Change any `Decision:` you disagree with to `keep` or `drop`.
+2. Optional: edit any prompt inside its box.
+3. Put your name after `Reviewed by:` below. Until you do, the tasks can't be used.
+4. Run `python -m bench.review apply review.md tasks.jsonl approved.jsonl` in this folder
+   (or ask Claude to). It re-checks every prompt for leaks and writes the approved list.
+
+**Drop a task if** the prompt gives away where or how to fix it, it's too vague to act on,
+or the example looks wrong.
+
+**Recommendations:** 22 keep, 7 keep (prompt rewritten).
+
+Reviewed by: 
+
+---
 
 ## sqlglot-c8f86a3919
 
@@ -8,52 +30,30 @@ For each task, read the prompt the agent will get, then set `Decision:` to `keep
 - Size: M · 29 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Prompt rewritten: the example used variables the agent never sees, so Claude wrote the setup in.
+
+Decision: keep
 
 ~~~~text
 # Resolve columns inside parenthesized queries
 
 Type: bug report. Area: lineage.
 
-These checks fail on the current code:
-
-Case: `(sql='(SELECT a FROM t)')`
+Column lineage gives wrong or incomplete results when the query is wrapped in parentheses:
 
 ```python
-self.assertIsInstance(leaf.expression, sqlglot.exp.Table)
+schema = {"t": {"a": "INT"}, "u": {"b": "INT"}}
+node = lineage("a", sql, schema=schema)
+leaves = [n for n in node.walk() if not n.downstream]
 ```
 
-Result:
-
-```
-AssertionError: Placeholder() is not an instance of <class 'sqlglot.expressions.query.Table'>
-```
-
-Case: `(sql='((SELECT a FROM t)) ORDER BY (SELECT MAX(b) FROM u)')`
-
-```python
-self.assertEqual([leaf.name for leaf in leaves], expected)
-```
-
-Result:
-
-```
-AssertionError: Lists differ: ['u.b'] != ['t.a']
-```
-
-Case: `(sql='CREATE VIEW v AS (WITH c AS (SELECT a FROM t) SELECT a FROM c)')`
-
-```python
-self.assertEqual([leaf.name for leaf in leaves], expected)
-```
-
-Result:
-
-```
-AssertionError: Lists differ: ['c.a'] != ['t.a']
-```
+| sql | leaf names now | expected |
+|---|---|---|
+| `(SELECT a FROM t)` | leaf is a Placeholder, not a Table | `['t.a']`, each leaf a Table |
+| `((SELECT a FROM t)) ORDER BY (SELECT MAX(b) FROM u)` | `['u.b']` | `['t.a']` |
+| `CREATE VIEW v AS (WITH c AS (SELECT a FROM t) SELECT a FROM c)` | `['c.a']` | `['t.a']` |
+| `CREATE VIEW v AS ((SELECT a FROM t) UNION ALL (SELECT b FROM u))` | `['t.a']` | `['t.a', 'u.b']` |
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -64,9 +64,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 9 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear, small fix. The example shows the wanted output, which is normal for this repo.
+
+Decision: keep
 
 ~~~~text
 # Generate CURRENT_CATALOG with parentheses
@@ -94,76 +95,24 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 9 code lines in 1 file(s)
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 3 of 3
 
-Decision: pending
+Claude recommends **keep**: Prompt rewritten: removed a block of shared test-helper code that said nothing about the bug.
+
+Decision: keep
 
 ~~~~text
 # Preserve TIMESTAMPTZ and its precision
 
 Type: bug report. Area: doris.
 
-These checks fail on the current code:
+Generating Doris SQL turns TIMESTAMPTZ into DATETIME:
 
-Case: `[CAST(a AS TIMESTAMPTZ) -> doris]`
+| Input | Doris output now | Expected |
+|---|---|---|
+| `CAST(a AS TIMESTAMPTZ)` | `CAST(a AS DATETIME)` | `CAST(a AS TIMESTAMPTZ)` |
+| `TIME_STR_TO_TIME('2020-01-01 12:13:14-08:00', 'America/Los_Angeles')` | `CAST('2020-01-01 12:13:14-08:00' AS DATETIME)` | `CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)` |
 
-```python
-self.assertEqual(
-    expression.sql(
-        write_dialect,
-        unsupported_level=ErrorLevel.IGNORE,
-        pretty=pretty,
-        identify=identify,
-    ),
-    write_sql,
-)
-```
-
-Result:
-
-```
-AssertionError: 'CAST(a AS DATETIME)' != 'CAST(a AS TIMESTAMPTZ)'
-```
-
-Case: `[TIME_STR_TO_TIME('2020-01-01 12:13:14-08:00', 'America/Los_Angeles') -> doris]`
-
-```python
-self.assertEqual(
-    expression.sql(
-        write_dialect,
-        unsupported_level=ErrorLevel.IGNORE,
-        pretty=pretty,
-        identify=identify,
-    ),
-    write_sql,
-)
-```
-
-Result:
-
-```
-AssertionError: "CAST('2020-01-01 12:13:14-08:00' AS DATETIME)" != "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)"
-```
-
-Case: `[TIME_STR_TO_TIME(col, 'America/Los_Angeles') -> doris]`
-
-```python
-self.assertEqual(
-    expression.sql(
-        write_dialect,
-        unsupported_level=ErrorLevel.IGNORE,
-        pretty=pretty,
-        identify=identify,
-    ),
-    write_sql,
-)
-```
-
-Result:
-
-```
-AssertionError: 'CAST(col AS DATETIME)' != 'CAST(col AS TIMESTAMPTZ)'
-```
+The precision, as in `TIMESTAMPTZ(6)`, should be kept too.
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -174,9 +123,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 1 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear and tiny (1 line). A good easy task.
+
+Decision: keep
 
 ~~~~text
 # Recognize ^= as a not-equal operator
@@ -205,9 +155,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 22 code lines in 1 file(s)
 - Held-back tests: 5 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 5 of 5
 
-Decision: pending
+Claude recommends **keep**: Clear: the examples show the missing FROM (SELECT 1).
+
+Decision: keep
 
 ~~~~text
 # Give a FROM-less SELECT a single-row source
@@ -249,9 +200,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: L · 80 code lines in 1 file(s)
 - Held-back tests: 2 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 2 of 2
 
-Decision: pending
+Claude recommends **keep**: Clear, larger fix (80 lines). Good hard task.
+
+Decision: keep
 
 ~~~~text
 # Diff TIMESTAMPs through DATETIME for WEEK and longer units
@@ -314,9 +266,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 26 code lines in 3 file(s)
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 3 of 3
 
-Decision: pending
+Claude recommends **keep**: Clear: wrong output and a parse error, both easy to reproduce.
+
+Decision: keep
 
 ~~~~text
 # Preserve slices with omitted start
@@ -371,9 +324,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 46 code lines in 4 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear: missing parentheses around DIV operands in DuckDB and Snowflake.
+
+Decision: keep
 
 ~~~~text
 # Keep DIV operands grouped when transpiling
@@ -415,9 +369,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 19 code lines in 1 file(s)
 - Held-back tests: 4 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 4 of 4
 
-Decision: pending
+Claude recommends **keep**: Clear, with examples for DuckDB and Postgres.
+
+Decision: keep
 
 ~~~~text
 # Preserve bare JSON keys
@@ -461,9 +416,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 36 code lines in 2 file(s)
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 3 of 3
 
-Decision: pending
+Claude recommends **keep**: New-feature task with 3 clear checks. Good medium task.
+
+Decision: keep
 
 ~~~~text
 # Support named EXECUTE statements
@@ -519,58 +475,28 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 2 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Prompt rewritten: the example hid which function is called, so Claude wrote it in.
+
+Decision: keep
 
 ~~~~text
 # Preserve negative decimal literal precision
 
 Type: bug report. Area: expressions.
 
-These checks fail on the current code:
-
-Case: `(precision=3, value='-1.123456789012345678901234567890')`
+`exp.Literal.number(value)` loses digits for negative decimals when the decimal context precision is low:
 
 ```python
-self.assertEqual(literal, parse_one(number))
+from decimal import Decimal, localcontext
+with localcontext() as ctx:
+    ctx.prec = 3
+    exp.Literal.number("-1.123456789012345678901234567890")
 ```
 
-Result:
-
-```
-AssertionError: Neg(
-this=Literal(this=1.12, is_string=False)) != Neg(
-this=Literal(this=1.123456789012345678901234567890, is_string=False))
-```
-
-Case: `(precision=3, value=Decimal('-1.123456789012345678901234567890'))`
-
-```python
-self.assertEqual(literal, parse_one(number))
-```
-
-Result:
-
-```
-AssertionError: Neg(
-this=Literal(this=1.12, is_string=False)) != Neg(
-this=Literal(this=1.123456789012345678901234567890, is_string=False))
-```
-
-Case: `(precision=3, value='-1.123456789012345678901234567890E+100')`
-
-```python
-self.assertEqual(literal, parse_one(number))
-```
-
-Result:
-
-```
-AssertionError: Neg(
-[13 chars]l(this=1.12E+100, is_string=False)) != Neg(
-[13 chars]l(this=1.123456789012345678901234567890E+100, is_string=False))
-```
+This gives `Neg(this=Literal(this=1.12))` instead of the full `1.123456789012345678901234567890`.
+The same happens for a `Decimal` value and for `"-1.123456789012345678901234567890E+100"`.
+The result should equal `parse_one(number)` and generate back to the same text.
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -581,40 +507,24 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 6 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Prompt rewritten: the example spelled out the exact fix, so Claude described the behaviour in words instead.
+
+Decision: keep
 
 ~~~~text
-# DIV0NULL returns NULL for NULL dividend
+# DIV0NULL returns NULL for a NULL dividend
 
 Type: bug report. Area: snowflake.
 
-These checks fail on the current code:
-
-Case: `[DIV0NULL(foo, bar) -> snowflake]`
-
-Result:
+In Snowflake, `DIV0NULL(foo, bar)` returns 0 when the divisor is 0 or NULL, but it should return NULL when the dividend `foo` is NULL.
+sqlglot ignores this case. Parsing `DIV0NULL(foo, bar)` and generating it for Snowflake gives:
 
 ```
-AssertionError: 'IFF(bar = 0 OR bar IS NULL, 0, foo / bar)' != 'IFF(bar = 0 OR bar IS NULL, IFF(foo IS NULL, NULL, 0), foo / bar)'
+IFF(bar = 0 OR bar IS NULL, 0, foo / bar)
 ```
 
-Case: `[DIV0NULL(foo, bar) -> sqlite]`
-
-Result:
-
-```
-AssertionError: 'IIF([13 chars]r IS NULL, 0, CAST(foo AS REAL) / bar)' != 'IIF([13 chars]r IS NULL, IIF(foo IS NULL, NULL, 0), CAST(foo AS REAL) / bar)'
-```
-
-Case: `[DIV0NULL(foo, bar) -> presto]`
-
-Result:
-
-```
-AssertionError: 'IF(b[13 chars] IS NULL, 0, CAST(foo AS DOUBLE) / bar)' != 'IF(b[13 chars] IS NULL, IF(foo IS NULL, NULL, 0), CAST(foo AS DOUBLE) / bar)'
-```
+which returns 0 instead of NULL when `foo` is NULL. The same is wrong for SQLite and Presto output.
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -625,9 +535,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: L · 55 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear: the result type should be TIMESTAMP, not DATE.
+
+Decision: keep
 
 ~~~~text
 # Preserve time when folding date intervals
@@ -681,9 +592,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 42 code lines in 3 file(s)
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 3 of 3
 
-Decision: pending
+Claude recommends **keep**: Clear, with three different interval strings.
+
+Decision: keep
 
 ~~~~text
 # Parse 'ago' modifier in INTERVAL strings
@@ -727,9 +639,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: L · 84 code lines in 5 file(s)
 - Held-back tests: 2 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 2 of 2
 
-Decision: pending
+Claude recommends **keep**: Clear, larger fix (84 lines). Some outputs are shortened by the test runner, but each case is still readable.
+
+Decision: keep
 
 ~~~~text
 # Preserve null values for Snowflake MAX_BY and MIN_BY
@@ -773,9 +686,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 4 code lines in 1 file(s)
 - Held-back tests: 2 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 2 of 2
 
-Decision: pending
+Claude recommends **keep**: Clear and small (4 lines).
+
+Decision: keep
 
 ~~~~text
 # Preserve dateDiff boundary counts
@@ -817,9 +731,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 10 code lines in 3 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear and small.
+
+Decision: keep
 
 ~~~~text
 # Preserve the separator in GROUP_CONCAT with DISTINCT
@@ -847,9 +762,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 45 code lines in 3 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear: the wrong quantile types are named.
+
+Decision: keep
 
 ~~~~text
 # Distinguish approximate and exact quantiles
@@ -899,9 +815,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 3 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear and tiny (3 lines). The example shows the wanted output.
+
+Decision: keep
 
 ~~~~text
 # Preserve DAY_OF_WEEK alias arguments
@@ -929,9 +846,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 37 code lines in 2 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear: the Trino output is missing a CAST to TIMESTAMP.
+
+Decision: keep
 
 ~~~~text
 # Cast the DATETIME side of a comparison with a TIMESTAMP
@@ -973,9 +891,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: L · 118 code lines in 9 file(s)
 - Held-back tests: 4 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 4 of 4
 
-Decision: pending
+Claude recommends **keep**: Clear errors, larger fix (118 lines). Good hard task.
+
+Decision: keep
 
 ~~~~text
 # Preserve built-in names during qualification
@@ -1031,48 +950,27 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: L · 176 code lines in 9 file(s)
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 3 of 3
 
-Decision: pending
+Claude recommends **keep**: Prompt rewritten: the third example only said 'False is not true', so Claude described it in words.
+
+Decision: keep
 
 ~~~~text
 # Infer integer literal types by value for MySQL, Doris, SingleStore, and StarRocks
 
 Type: bug report. Area: mysql.
 
-These checks fail on the current code:
+1. Doris: `SELECT -+128, +-128` should generate `SELECT -128, -128`, but stays as `SELECT -+128, +-128`.
+2. SingleStore: `SELECT -+9223372036854775809, +-9223372036854775809` should generate `SELECT -9223372036854775809, -9223372036854775809`.
+3. Type inference: in the MySQL family, an integer literal's type should depend on its value.
 
 ```python
-self.validate_identity("SELECT -+128, +-128")
+annotate_types(parse_one("18446744073709551616", dialect="mysql"), dialect="mysql")
 ```
 
-Result:
-
-```
-AssertionError: 'SELECT -+128, +-128' != 'SELECT -128, -128'
-```
-
-```python
-self.validate_identity("SELECT -+9223372036854775809, +-9223372036854775809")
-```
-
-Result:
-
-```
-AssertionError: 'SELECT -+9223372036854775809, +-9223372036854775809' != 'SELECT -9223372036854775809, -9223372036854775809'
-```
-
-Case: `(dialect='mysql', sql='18446744073709551616')`
-
-```python
-self.assertTrue(result.is_type(expected), result.type)
-```
-
-Result:
-
-```
-AssertionError: False is not true : INT
-```
+The result is typed INT, but a value above the BIGINT UNSIGNED range should be DECIMAL.
+Other cases: `-9223372036854775809` in MySQL and SingleStore should be DECIMAL.
+In Doris and StarRocks, `170141183460469231731687303715884105728` (2**127, past LARGEINT) should get no type (UNKNOWN).
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -1083,9 +981,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 6 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear: one translation example from Presto to BigQuery.
+
+Decision: keep
 
 ~~~~text
 # Translate Joda zone offsets in FORMAT_DATETIME
@@ -1111,40 +1010,26 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 6 code lines in 2 file(s)
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 3 of 3
 
-Decision: pending
+Claude recommends **keep**: Prompt rewritten: the example spelled out the exact formula, so Claude described the behaviour in words instead.
+
+Decision: keep
 
 ~~~~text
 # Correct ISO weekday numbering in Spark and SingleStore
 
 Type: bug report.
 
-These checks fail on the current code:
-
-Case: `[DAY_OF_WEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP)) -> spark]`
-
-Result:
+`DAYOFWEEKISO` / ISO `DAY_OF_WEEK` should return 1 for Monday through 7 for Sunday.
+When it is transpiled to Spark, Databricks or SingleStore, the generated expression uses the wrong numbering:
 
 ```
-AssertionError: "((DAYOFWEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP)) % 7) + 1)" != "((DAYOFWEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP)) + 5) % 7 + 1)"
+DAY_OF_WEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP))  -> spark
+SELECT DAYOFWEEKISO('2024-01-15'::DATE)                -> databricks
 ```
 
-Case: `[ -> SELECT ((DAYOFWEEK('2014-04-18') + 5) % 7 + 1)]`
-
-Result:
-
-```
-AssertionError: "SELECT ((DAYOFWEEK('2014-04-18') % 7) + 1)" != "SELECT ((DAYOFWEEK('2014-04-18') + 5) % 7 + 1)"
-```
-
-Case: `[SELECT DAYOFWEEKISO('2024-01-15'::DATE) -> databricks]`
-
-Result:
-
-```
-AssertionError: "SELECT ((DAYOFWEEK(CAST('2024-01-15' AS DATE)) % 7) + 1)" != "SELECT ((DAYOFWEEK(CAST('2024-01-15' AS DATE)) + 5) % 7 + 1)"
-```
+Both currently generate `((DAYOFWEEK(...) % 7) + 1)`. For 2024-01-15 (a Monday) that gives 3, but it should give 1.
+Spark's DAYOFWEEK returns 1 for Sunday through 7 for Saturday.
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -1155,9 +1040,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 17 code lines in 3 file(s)
 - Held-back tests: 2 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 2 of 2
 
-Decision: pending
+Claude recommends **keep**: Clear: STRUCT should become ROW.
+
+Decision: keep
 
 ~~~~text
 # Generate STRUCT as ROW
@@ -1199,9 +1085,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 46 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear enough, though two outputs are shortened by the test runner.
+
+Decision: keep
 
 ~~~~text
 # Handle dynamic time zones in BigQuery TIMESTAMP
@@ -1243,9 +1130,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 18 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear, with three time-zone examples.
+
+Decision: keep
 
 ~~~~text
 # Transpile BigQuery CURRENT_DATETIME
@@ -1287,9 +1175,10 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: M · 46 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Clear, one example per unit alias.
+
+Decision: keep
 
 ~~~~text
 # Normalize dateDiff unit aliases
@@ -1349,29 +1238,23 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Size: S · 4 code lines in 1 file(s)
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
-- Held-back tests with a captured failure: 1 of 1
 
-Decision: pending
+Claude recommends **keep**: Prompt rewritten: the example used a variable the agent never sees, so Claude wrote in the query.
+
+Decision: keep
 
 ~~~~text
 # Scope subqueries in UNNEST expressions
 
 Type: bug report. Area: optimizer.
 
-This check fails on the current code:
-
 ```python
-self.assertEqual(
-    [[table.name for table in scope.tables] for scope in traverse_scope(ast)],
-    [["y"], ["x"]],
-)
+ast = parse_one("SELECT a FROM x WHERE a IN UNNEST((SELECT ARRAY_AGG(b) FROM y))", dialect="bigquery")
+[[t.name for t in scope.tables] for scope in traverse_scope(ast)]
 ```
 
-Result:
-
-```
-AssertionError: Lists differ: [['x']] != [['y'], ['x']]
-```
+This returns `[['x']]`: the subquery inside UNNEST gets no scope of its own. It should return `[['y'], ['x']]`.
+Column qualification has the same gap, so columns of `y` inside the UNNEST subquery are not qualified.
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~

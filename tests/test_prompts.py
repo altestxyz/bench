@@ -74,20 +74,37 @@ def _tasks():
 def test_review_round_trip():
     tasks = _tasks()
     md = render(tasks)
-    assert set(parse(md)) == {"r-0", "r-1", "r-2"}
+    assert set(parse(md)) == {"__reviewed_by__", "r-0", "r-1", "r-2"}
     _, errs = apply(md, tasks)
-    assert len(errs) == 3 and all("pending" in e for e in errs)
+    assert len(errs) == 4 and "Reviewed by" in errs[0] and all("pending" in e for e in errs[1:])
     md = md.replace("Decision: pending", "Decision: keep", 2).replace("Decision: pending", "Decision: drop")
+    _, errs = apply(md, tasks)
+    assert errs == ["Reviewed by: is blank; a person must confirm the decisions"]
+    md = md.replace("Reviewed by: ", "Reviewed by: Al")
     md = md.replace("# Prompt 1", "# Prompt 1, edited")
     kept, errs = apply(md, tasks)
     assert errs == [] and [t["task_id"] for t in kept] == ["r-0", "r-1"]
     assert kept[0]["prompt"] == tasks[0]["prompt"] and not kept[0]["prompt_edited"]
     assert kept[1]["prompt"].startswith("# Prompt 1, edited") and kept[1]["prompt_edited"]
+    assert kept[0]["reviewed_by"] == "Al"
+
+
+def test_recommendations_prefill_but_need_a_reviewer():
+    tasks = _tasks()[:2]
+    recs = {"r-0": {"recommendation": "keep", "reason": "clear"},
+            "r-1": {"recommendation": "keep", "reason": "rewritten", "prompt": "# Better prompt"}}
+    md = render(tasks, recs=recs)
+    assert "Claude recommends **keep**: clear" in md and "1 keep, 1 keep (prompt rewritten)" in md
+    _, errs = apply(md, tasks)
+    assert errs == ["Reviewed by: is blank; a person must confirm the decisions"]
+    kept, errs = apply(md.replace("Reviewed by: ", "Reviewed by: Al"), tasks)
+    assert errs == [] and kept[1]["prompt"] == "# Better prompt" and kept[1]["prompt_edited"]
 
 
 def test_review_rejects_leaky_edit(tmp_path):
     tasks = _tasks()[:1]
     md = render(tasks).replace("Decision: pending", "Decision: keep").replace("# Prompt 0", "# Fix pkg/a.py")
+    md = md.replace("Reviewed by: ", "Reviewed by: Al")
     (tmp_path / "t.jsonl").write_text(json.dumps(tasks[0]) + "\n")
     (tmp_path / "r.md").write_text(md)
     with pytest.raises(SystemExit, match="leaks"):
