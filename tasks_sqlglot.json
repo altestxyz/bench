@@ -65,7 +65,8 @@
    "tests/test_lineage.py::TestLineage::test_unpivot_multi_column",
    "tests/test_lineage.py::TestLineage::test_unpivot_with_alias_columns",
    "tests/test_lineage.py::TestLineage::test_unpivot_with_cte"
-  ]
+  ],
+  "issue": "fix(lineage): resolve columns inside parenthesized queries (#9504)"
  },
  {
   "task_id": "sq-3bf93e9181",
@@ -109,7 +110,8 @@
    "tests/dialects/test_doris.py::TestDoris::test_time",
    "tests/dialects/test_doris.py::TestDoris::test_timestamptz",
    "tests/dialects/test_doris.py::TestDoris::test_type_aliases"
-  ]
+  ],
+  "issue": "fix(doris): generate CURRENT_CATALOG with parentheses"
  },
  {
   "task_id": "sq-f33d7b6d88",
@@ -269,7 +271,8 @@
    "tests/dialects/test_doris.py::TestDoris::test_table_alias_conversion",
    "tests/dialects/test_doris.py::TestDoris::test_time",
    "tests/dialects/test_doris.py::TestDoris::test_type_aliases"
-  ]
+  ],
+  "issue": "fix(doris): preserve TIMESTAMPTZ and its precision"
  },
  {
   "task_id": "sq-f517592352",
@@ -307,7 +310,8 @@
    "tests/dialects/test_exasol.py::TestExasol::test_stringFunctions",
    "tests/dialects/test_exasol.py::TestExasol::test_type_mappings",
    "tests/dialects/test_exasol.py::TestExasol::test_use_to_open_schema"
-  ]
+  ],
+  "issue": "fix(exasol): recognize ^= as a not-equal operator"
  },
  {
   "task_id": "sq-647920df8d",
@@ -575,7 +579,8 @@
    "tests/test_parser.py::TestParser::test_update_assignment",
    "tests/test_parser.py::TestParser::test_values_as_identifier",
    "tests/test_parser.py::TestParser::test_var"
-  ]
+  ],
+  "issue": "fix(bigquery): give a FROM-less SELECT a single-row source (#9501)"
  },
  {
   "task_id": "sq-8883188b8e",
@@ -693,7 +698,8 @@
    "tests/dialects/test_exasol.py::TestExasol::test_stringFunctions",
    "tests/dialects/test_exasol.py::TestExasol::test_type_mappings",
    "tests/dialects/test_exasol.py::TestExasol::test_use_to_open_schema"
-  ]
+  ],
+  "issue": "fix(bigquery): diff TIMESTAMPs through DATETIME for WEEK and longer units (#9482)"
  },
  {
   "task_id": "sq-412e69ce2e",
@@ -798,7 +804,8 @@
    "tests/dialects/test_duckdb.py::TestDuckDB::test_timestamps_with_units",
    "tests/dialects/test_duckdb.py::TestDuckDB::test_to_array",
    "tests/dialects/test_duckdb.py::TestDuckDB::test_udf"
-  ]
+  ],
+  "issue": "fix(duckdb): preserve slices with omitted start (#9491)"
  },
  {
   "task_id": "sq-8acc3190d5",
@@ -906,7 +913,8 @@
    "tests/test_generator.py::TestGenerator::test_time_slice_origin",
    "tests/test_generator.py::TestGenerator::test_unsupported_property_is_dropped",
    "tests/test_generator.py::TestGenerator::test_unsupported_slice"
-  ]
+  ],
+  "issue": "fix(bigquery): keep DIV operands grouped when transpiling (#9483)"
  },
  {
   "task_id": "sq-e4bc3c45cc",
@@ -1006,7 +1014,8 @@
    "tests/dialects/test_duckdb.py::TestDuckDB::test_timestamps_with_units",
    "tests/dialects/test_duckdb.py::TestDuckDB::test_to_array",
    "tests/dialects/test_duckdb.py::TestDuckDB::test_udf"
-  ]
+  ],
+  "issue": "fix(duckdb): preserve bare JSON keys (#9494)"
  },
  {
   "task_id": "sq-dd9fd6c76e",
@@ -1059,7 +1068,8 @@
    "tests/dialects/test_trino.py::TestTrino::test_temporal_literal_precision",
    "tests/dialects/test_trino.py::TestTrino::test_trim",
    "tests/dialects/test_trino.py::TestTrino::test_trino"
-  ]
+  ],
+  "issue": "feat(trino): support named EXECUTE statements (#9492)"
  },
  {
   "task_id": "sq-c4f748e0d5",
@@ -1155,7 +1165,8 @@
    "tests/test_expressions.py::TestExprs::test_values",
    "tests/test_expressions.py::TestExprs::test_var_len_args_spill_into_var_len_arg_key",
    "tests/test_expressions.py::TestExprs::test_walk"
-  ]
+  ],
+  "issue": "fix(expressions): preserve negative decimal literal precision (#9493)"
  },
  {
   "task_id": "sq-52df48f7eb",
@@ -1289,7 +1300,8 @@
    "tests/dialects/test_snowflake.py::TestSnowflake::test_user_defined_functions",
    "tests/dialects/test_snowflake.py::TestSnowflake::test_values",
    "tests/dialects/test_snowflake.py::TestSnowflake::test_window_function_arg"
-  ]
+  ],
+  "issue": "fix(snowflake): DIV0NULL returns NULL for NULL dividend (#9427)"
  },
  {
   "task_id": "sq-71afc41366",
@@ -1486,7 +1498,8 @@
    "tests/test_optimizer.py::TestOptimizer::test_user_defined_type_annotation",
    "tests/test_optimizer.py::TestOptimizer::test_validate_columns",
    "tests/test_optimizer.py::TestOptimizer::test_values_annotation"
-  ]
+  ],
+  "issue": "fix(optimizer): preserve time when folding date intervals (#9485)"
  },
  {
   "task_id": "sq-976ddf9a80",
@@ -1646,7 +1659,8 @@
    "tests/test_parser.py::TestParser::test_values_as_identifier",
    "tests/test_parser.py::TestParser::test_var",
    "tests/test_parser.py::TestParser::test_window_clause_without_from"
-  ]
+  ],
+  "issue": "fix(duckdb,postgres): parse 'ago' modifier in INTERVAL strings (#9436)"
  },
  {
   "task_id": "sq-21d0e1832f",
@@ -1866,7 +1880,8 @@
    "tests/dialects/test_snowflake.py::TestSnowflake::test_user_defined_functions",
    "tests/dialects/test_snowflake.py::TestSnowflake::test_values",
    "tests/dialects/test_snowflake.py::TestSnowflake::test_window_function_arg"
-  ]
+  ],
+  "issue": "fix(duckdb): preserve null values for Snowflake MAX_BY and MIN_BY (#9484)"
  },
  {
   "task_id": "sq-9e0aaf1546",
@@ -1929,7 +1944,8 @@
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_traverse_scope",
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_window_functions",
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_xor_missing_arguments"
-  ]
+  ],
+  "issue": "fix(clickhouse): preserve dateDiff boundary counts"
  },
  {
   "task_id": "sq-6368089af0",
@@ -1974,7 +1990,8 @@
    "tests/dialects/test_doris.py::TestDoris::test_table_alias_conversion",
    "tests/dialects/test_doris.py::TestDoris::test_time",
    "tests/dialects/test_doris.py::TestDoris::test_type_aliases"
-  ]
+  ],
+  "issue": "fix(doris): preserve the separator in GROUP_CONCAT with DISTINCT"
  },
  {
   "task_id": "sq-0c6ca32315",
@@ -2039,7 +2056,8 @@
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_traverse_scope",
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_window_functions",
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_xor_missing_arguments"
-  ]
+  ],
+  "issue": "fix(clickhouse): distinguish approximate and exact quantiles"
  },
  {
   "task_id": "sq-c87f34221f",
@@ -2101,7 +2119,8 @@
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_traverse_scope",
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_window_functions",
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_xor_missing_arguments"
-  ]
+  ],
+  "issue": "fix(clickhouse): preserve DAY_OF_WEEK alias arguments"
  },
  {
   "task_id": "sq-96f87cf54a",
@@ -2195,7 +2214,8 @@
    "tests/dialects/test_bigquery.py::TestBigQuery::test_warnings",
    "tests/dialects/test_bigquery.py::TestBigQuery::test_week",
    "tests/dialects/test_bigquery.py::TestBigQuery::test_with_offset"
-  ]
+  ],
+  "issue": "fix(bigquery): cast the DATETIME side of a comparison with a TIMESTAMP (#9461)"
  },
  {
   "task_id": "sq-d560443938",
@@ -2263,7 +2283,8 @@
    "tests/dialects/test_oracle.py::TestOracle::test_utc_time",
    "tests/dialects/test_oracle.py::TestOracle::test_variance",
    "tests/dialects/test_oracle.py::TestOracle::test_xml_table"
-  ]
+  ],
+  "issue": "fix(oracle): preserve built-in names during qualification [CODEX] (#9472)"
  },
  {
   "task_id": "sq-1ff6e96406",
@@ -2523,7 +2544,8 @@
    "tests/test_optimizer.py::TestOptimizer::test_user_defined_type_annotation",
    "tests/test_optimizer.py::TestOptimizer::test_validate_columns",
    "tests/test_optimizer.py::TestOptimizer::test_values_annotation"
-  ]
+  ],
+  "issue": "fix(mysql): infer integer literal types by value for MySQL, Doris, SingleStore, and StarRocks (#9422)"
  },
  {
   "task_id": "sq-c321d9fd48",
@@ -2573,7 +2595,8 @@
    "tests/dialects/test_trino.py::TestTrino::test_temporal_literal_precision",
    "tests/dialects/test_trino.py::TestTrino::test_trim",
    "tests/dialects/test_trino.py::TestTrino::test_trino"
-  ]
+  ],
+  "issue": "feat(presto): translate Joda zone offsets in FORMAT_DATETIME (#9470)"
  },
  {
   "task_id": "sq-471d31dd99",
@@ -2762,7 +2785,8 @@
    "tests/dialects/test_snowflake.py::TestSnowflake::test_user_defined_functions",
    "tests/dialects/test_snowflake.py::TestSnowflake::test_values",
    "tests/dialects/test_snowflake.py::TestSnowflake::test_window_function_arg"
-  ]
+  ],
+  "issue": "fix: correct ISO weekday numbering in Spark and SingleStore (#9471)"
  },
  {
   "task_id": "sq-1f6b51a1b8",
@@ -2864,7 +2888,8 @@
    "tests/dialects/test_redshift.py::TestRedshift::test_to_timestamp",
    "tests/dialects/test_redshift.py::TestRedshift::test_values",
    "tests/dialects/test_redshift.py::TestRedshift::test_varchar_max"
-  ]
+  ],
+  "issue": "fix(postgres): generate STRUCT as ROW (#9469)"
  },
  {
   "task_id": "sq-a7124cf8e6",
@@ -2956,7 +2981,8 @@
    "tests/dialects/test_bigquery.py::TestBigQuery::test_warnings",
    "tests/dialects/test_bigquery.py::TestBigQuery::test_week",
    "tests/dialects/test_bigquery.py::TestBigQuery::test_with_offset"
-  ]
+  ],
+  "issue": "fix(duckdb): handle dynamic time zones in BigQuery TIMESTAMP (#9448)"
  },
  {
   "task_id": "sq-b930f0dc17",
@@ -3052,7 +3078,8 @@
    "tests/dialects/test_duckdb.py::TestDuckDB::test_timestamps_with_units",
    "tests/dialects/test_duckdb.py::TestDuckDB::test_to_array",
    "tests/dialects/test_duckdb.py::TestDuckDB::test_udf"
-  ]
+  ],
+  "issue": "fix(duckdb): transpile BigQuery CURRENT_DATETIME [CODEX] (#9447)"
  },
  {
   "task_id": "sq-b98a218191",
@@ -3114,7 +3141,8 @@
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_traverse_scope",
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_window_functions",
    "tests/dialects/test_clickhouse.py::TestClickhouse::test_xor_missing_arguments"
-  ]
+  ],
+  "issue": "fix(clickhouse): normalize dateDiff unit aliases (#9463)"
  },
  {
   "task_id": "sq-b08c2e47d7",
@@ -3309,6 +3337,7 @@
    "tests/test_optimizer.py::TestOptimizer::test_user_defined_type_annotation",
    "tests/test_optimizer.py::TestOptimizer::test_validate_columns",
    "tests/test_optimizer.py::TestOptimizer::test_values_annotation"
-  ]
+  ],
+  "issue": "fix(optimizer): scope subqueries in UNNEST expressions (#9462)"
  }
 ]
