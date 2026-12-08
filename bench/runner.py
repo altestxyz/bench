@@ -53,16 +53,26 @@ def run_task(task: dict, model, src: str, root: str) -> dict:
     before = {t: "PASSED" for t in regress}
     out = model.patch(task, wd)
     applied = apply_patch(wd, out["patch"])
+    if not applied and hasattr(model, "retry"):
+        # one retry, with only what real use would see: the apply error. Never held-back test output.
+        err = sh("git apply --check .c.patch 2>&1 || true", wd) if Path(wd, ".c.patch").write_text(out["patch"]) else None
+        Path(wd, ".c.patch").unlink(missing_ok=True)
+        r2 = model.retry(task, wd, out, (err.stdout if err else "")[-1500:])
+        applied = apply_patch(wd, r2["patch"])
+        for k in ("input_tokens", "output_tokens", "calls"): out[k] += r2[k]
+        out["retried"] = True
     # now, and only now, add the held-back tests, then run the touched test files once
     apply_patch(wd, sh(f"git -C {src} show {task['sha']} -- {' '.join(task['test_files'])}").stdout)
     res = run_tests(wd, task["test_files"]) if applied else {}
     held = {t: res.get(t, "FAILED") for t in task["heldback"]}
-    after = {t: res.get(t, "FAILED") for t in regress}
+    # an unapplied patch changed nothing, so it cannot have broken anything
+    after = {t: res.get(t, "FAILED") for t in regress} if applied else dict(before)
     g = grade(held, before, after)
     sh(f"{sys.executable} -m pip -q uninstall -y sqlglot")
     shutil.rmtree(wd, ignore_errors=True)
     return {"passed": g.passed, "heldback_passed": g.heldback_passed, "heldback_total": g.heldback_total,
             "broke_passing": g.broke_passing, "applied": applied, "said_done": out["said_done"],
+            "retried": out.get("retried", False),
             "seconds": round(time.time() - t0, 1), **{k: out[k] for k in ("input_tokens", "output_tokens", "calls")}}
 
 
@@ -126,3 +136,13 @@ class ApiModel:
         return {"patch": extract_diff(r["text"]), "said_done": True, "calls": 2, "picked_file": path,
                 "input_tokens": pick["input_tokens"] + r["input_tokens"],
                 "output_tokens": pick["output_tokens"] + r["output_tokens"]}
+
+
+def _retry(self, task: dict, workdir: str, first: dict, error: str) -> dict:
+    r = chat(self.base_url, self.model, [{"role": "user", "content":
+             f"Issue: {task['issue']}\nYour diff did not apply:\n{error}\n\nYour diff:\n{first['patch']}\n\n"
+             "Reply with ONE corrected unified diff in a ```diff block."}], self.api_key, max_tokens=self.max_tokens)
+    return {"patch": extract_diff(r["text"]), "calls": 1,
+            "input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"]}
+
+ApiModel.retry = _retry
