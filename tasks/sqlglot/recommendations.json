@@ -1,125 +1,118 @@
 {
  "sqlglot-c8f86a3919": {
   "recommendation": "keep",
-  "reason": "Prompt rewritten: the example used variables the agent never sees, so Claude wrote the setup in.",
-  "prompt": "# Resolve columns inside parenthesized queries\n\nType: bug report. Area: lineage.\n\nColumn lineage gives wrong or incomplete results when the query is wrapped in parentheses:\n\n```python\nschema = {\"t\": {\"a\": \"INT\"}, \"u\": {\"b\": \"INT\"}}\nnode = lineage(\"a\", sql, schema=schema)\nleaves = [n for n in node.walk() if not n.downstream]\n```\n\n| sql | leaf names now | expected |\n|---|---|---|\n| `(SELECT a FROM t)` | leaf is a Placeholder, not a Table | `['t.a']`, each leaf a Table |\n| `((SELECT a FROM t)) ORDER BY (SELECT MAX(b) FROM u)` | `['u.b']` | `['t.a']` |\n| `CREATE VIEW v AS (WITH c AS (SELECT a FROM t) SELECT a FROM c)` | `['c.a']` | `['t.a']` |\n| `CREATE VIEW v AS ((SELECT a FROM t) UNION ALL (SELECT b FROM u))` | `['t.a']` | `['t.a', 'u.b']` |\n\nChange the library so this works, without breaking existing behaviour. Do not edit the tests."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-3bf93e9181": {
   "recommendation": "keep",
-  "reason": "Clear, small fix. The example shows the wanted output, which is normal for this repo."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-f33d7b6d88": {
   "recommendation": "keep",
-  "reason": "Prompt rewritten: removed a block of shared test-helper code that said nothing about the bug.",
-  "prompt": "# Preserve TIMESTAMPTZ and its precision\n\nType: bug report. Area: doris.\n\nGenerating Doris SQL turns TIMESTAMPTZ into DATETIME:\n\n| Input | Doris output now | Expected |\n|---|---|---|\n| `CAST(a AS TIMESTAMPTZ)` | `CAST(a AS DATETIME)` | `CAST(a AS TIMESTAMPTZ)` |\n| `TIME_STR_TO_TIME('2020-01-01 12:13:14-08:00', 'America/Los_Angeles')` | `CAST('2020-01-01 12:13:14-08:00' AS DATETIME)` | `CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)` |\n\nThe precision, as in `TIMESTAMPTZ(6)`, should be kept too.\n\nChange the library so this works, without breaking existing behaviour. Do not edit the tests."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-f517592352": {
   "recommendation": "keep",
-  "reason": "Clear and tiny (1 line). A good easy task."
+  "reason": "Trivial (1 line) but fully specified; a useful easy task."
  },
  "sqlglot-647920df8d": {
   "recommendation": "keep",
-  "reason": "Clear: the examples show the missing FROM (SELECT 1)."
+  "reason": "The checks used to be cut off; now shown in full. Sonnet notes the rule for adding FROM (SELECT 1) is fiddly but fully pinned."
  },
  "sqlglot-8883188b8e": {
   "recommendation": "keep",
-  "reason": "Clear, larger fix (80 lines). Good hard task."
+  "reason": "Large, but every cast and error message is now shown."
  },
  "sqlglot-412e69ce2e": {
   "recommendation": "keep",
-  "reason": "Clear: wrong output and a parse error, both easy to reproduce."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-8acc3190d5": {
   "recommendation": "keep",
-  "reason": "Clear: missing parentheses around DIV operands in DuckDB and Snowflake."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-e4bc3c45cc": {
   "recommendation": "keep",
-  "reason": "Clear, with examples for DuckDB and Postgres."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-dd9fd6c76e": {
   "recommendation": "keep",
-  "reason": "New-feature task with 3 clear checks. Good medium task."
+  "reason": "The inputs list the checks use is now included, which both reviewers asked for."
  },
  "sqlglot-c4f748e0d5": {
   "recommendation": "keep",
-  "reason": "Prompt rewritten: the example hid which function is called, so Claude wrote it in.",
-  "prompt": "# Preserve negative decimal literal precision\n\nType: bug report. Area: expressions.\n\n`exp.Literal.number(value)` loses digits for negative decimals when the decimal context precision is low:\n\n```python\nfrom decimal import Decimal, localcontext\nwith localcontext() as ctx:\n    ctx.prec = 3\n    exp.Literal.number(\"-1.123456789012345678901234567890\")\n```\n\nThis gives `Neg(this=Literal(this=1.12))` instead of the full `1.123456789012345678901234567890`.\nThe same happens for a `Decimal` value and for `\"-1.123456789012345678901234567890E+100\"`.\nThe result should equal `parse_one(number)` and generate back to the same text.\n\nChange the library so this works, without breaking existing behaviour. Do not edit the tests."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-52df48f7eb": {
   "recommendation": "keep",
-  "reason": "Prompt rewritten: the example spelled out the exact fix, so Claude described the behaviour in words instead.",
-  "prompt": "# DIV0NULL returns NULL for a NULL dividend\n\nType: bug report. Area: snowflake.\n\nIn Snowflake, `DIV0NULL(foo, bar)` returns 0 when the divisor is 0 or NULL, but it should return NULL when the dividend `foo` is NULL.\nsqlglot ignores this case. Parsing `DIV0NULL(foo, bar)` and generating it for Snowflake gives:\n\n```\nIFF(bar = 0 OR bar IS NULL, 0, foo / bar)\n```\n\nwhich returns 0 instead of NULL when `foo` is NULL. The same is wrong for SQLite and Presto output.\n\nChange the library so this works, without breaking existing behaviour. Do not edit the tests."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-71afc41366": {
   "recommendation": "keep",
-  "reason": "Clear: the result type should be TIMESTAMP, not DATE."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-976ddf9a80": {
   "recommendation": "keep",
-  "reason": "Clear, with three different interval strings."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-21d0e1832f": {
   "recommendation": "keep",
-  "reason": "Clear, larger fix (84 lines). Some outputs are shortened by the test runner, but each case is still readable."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-9e0aaf1546": {
   "recommendation": "keep",
-  "reason": "Clear and small (4 lines)."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-6368089af0": {
   "recommendation": "keep",
-  "reason": "Clear and small."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-0c6ca32315": {
   "recommendation": "keep",
-  "reason": "Clear: the wrong quantile types are named."
+  "reason": "Note: the commit also adds type-inference fixture cases that aren't graded, so part of the fix goes untested."
  },
  "sqlglot-c87f34221f": {
   "recommendation": "keep",
-  "reason": "Clear and tiny (3 lines). The example shows the wanted output."
+  "reason": "Easy (3 lines) and fully specified."
  },
  "sqlglot-96f87cf54a": {
   "recommendation": "keep",
-  "reason": "Clear: the Trino output is missing a CAST to TIMESTAMP."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-d560443938": {
   "recommendation": "keep",
-  "reason": "Clear errors, larger fix (118 lines). Good hard task."
+  "reason": "Hard (9 files), but every assertion is shown. Good hard task."
  },
  "sqlglot-1ff6e96406": {
-  "recommendation": "keep",
-  "reason": "Prompt rewritten: the third example only said 'False is not true', so Claude described it in words.",
-  "prompt": "# Infer integer literal types by value for MySQL, Doris, SingleStore, and StarRocks\n\nType: bug report. Area: mysql.\n\n1. Doris: `SELECT -+128, +-128` should generate `SELECT -128, -128`, but stays as `SELECT -+128, +-128`.\n2. SingleStore: `SELECT -+9223372036854775809, +-9223372036854775809` should generate `SELECT -9223372036854775809, -9223372036854775809`.\n3. Type inference: in the MySQL family, an integer literal's type should depend on its value.\n\n```python\nannotate_types(parse_one(\"18446744073709551616\", dialect=\"mysql\"), dialect=\"mysql\")\n```\n\nThe result is typed INT, but a value above the BIGINT UNSIGNED range should be DECIMAL.\nOther cases: `-9223372036854775809` in MySQL and SingleStore should be DECIMAL.\nIn Doris and StarRocks, `170141183460469231731687303715884105728` (2**127, past LARGEINT) should get no type (UNKNOWN).\n\nChange the library so this works, without breaking existing behaviour. Do not edit the tests."
+  "recommendation": "drop",
+  "reason": "Both reviewers: the tests pin 12 per-dialect type results that the agent would have to fit point by point (176 lines across 9 files)."
  },
  "sqlglot-c321d9fd48": {
   "recommendation": "keep",
-  "reason": "Clear: one translation example from Presto to BigQuery."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-471d31dd99": {
   "recommendation": "keep",
-  "reason": "Prompt rewritten: the example spelled out the exact formula, so Claude described the behaviour in words instead.",
-  "prompt": "# Correct ISO weekday numbering in Spark and SingleStore\n\nType: bug report.\n\n`DAYOFWEEKISO` / ISO `DAY_OF_WEEK` should return 1 for Monday through 7 for Sunday.\nWhen it is transpiled to Spark, Databricks or SingleStore, the generated expression uses the wrong numbering:\n\n```\nDAY_OF_WEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP))  -> spark\nSELECT DAYOFWEEKISO('2024-01-15'::DATE)                -> databricks\n```\n\nBoth currently generate `((DAYOFWEEK(...) % 7) + 1)`. For 2024-01-15 (a Monday) that gives 3, but it should give 1.\nSpark's DAYOFWEEK returns 1 for Sunday through 7 for Saturday.\n\nChange the library so this works, without breaking existing behaviour. Do not edit the tests."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-1f6b51a1b8": {
   "recommendation": "keep",
-  "reason": "Clear: STRUCT should become ROW."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-a7124cf8e6": {
   "recommendation": "keep",
-  "reason": "Clear enough, though two outputs are shortened by the test runner."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-b930f0dc17": {
   "recommendation": "keep",
-  "reason": "Clear, with three time-zone examples."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-b98a218191": {
   "recommendation": "keep",
-  "reason": "Clear, one example per unit alias."
+  "reason": "Both reviewers: fully specified, labels correct, nothing gives the fix away."
  },
  "sqlglot-b08c2e47d7": {
   "recommendation": "keep",
-  "reason": "Prompt rewritten: the example used a variable the agent never sees, so Claude wrote in the query.",
-  "prompt": "# Scope subqueries in UNNEST expressions\n\nType: bug report. Area: optimizer.\n\n```python\nast = parse_one(\"SELECT a FROM x WHERE a IN UNNEST((SELECT ARRAY_AGG(b) FROM y))\", dialect=\"bigquery\")\n[[t.name for t in scope.tables] for scope in traverse_scope(ast)]\n```\n\nThis returns `[['x']]`: the subquery inside UNNEST gets no scope of its own. It should return `[['y'], ['x']]`.\nColumn qualification has the same gap, so columns of `y` inside the UNNEST subquery are not qualified.\n\nChange the library so this works, without breaking existing behaviour. Do not edit the tests."
+  "reason": "Note: one fixture case for DuckDB isn't graded; the graded part is clear."
  }
 }

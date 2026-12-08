@@ -47,13 +47,14 @@ def main(argv=None):
         sha = sh(f"git -C {a.src} rev-parse {r['sha']}").stdout.strip() or r["sha"]
         d = os.path.join(work, f"t{k}")
         err = prepare(a.src, sha, r["test_files"], d)
-        out = ""
+        out, diff = "", ""
         if err is None:
             _, out = run_tests_full(d, r["heldback"], timeout=300)
+            diff = Path(d, "t.patch").read_text()
         t = build({"task_id": f"{a.repo}-{r['sha'][:10]}", "repo": a.repo, "sha": r["sha"],
                    "date": r.get("date", ""), "subject": r["subject"], "size": r["size"],
                    "code_lines": r["code_lines"], "code_files": r["code_files"],
-                   "test_files": r["test_files"], "heldback": r["heldback"]}, out, d)
+                   "test_files": r["test_files"], "heldback": r["heldback"]}, out, d, diff)
         if err:
             t["build_error"] = err
         tasks.append(t)

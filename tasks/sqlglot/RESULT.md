@@ -16,10 +16,18 @@ Built with `python -m bench.build_tasks kaggle/t4_miner/t4_result.json <sqlglot 
   Unittest's +/- diff lines are left out.
 - The reproductions show the expected output, as a good bug report would. That is a hint, not the
   fix location; the review step is where a person drops any task where it gives too much away.
-- Claude's recommendations (`recommendations.json`, Dec 8): keep all 29, with 7 prompts rewritten.
-  Four had examples that used variables the agent never sees, one showed shared test-helper code,
-  and two spelled out the exact fix, so those are now described in words.
-- Not yet done: a person has to confirm the recommendations and sign `Reviewed by:` in
-  `review.md`. Until then `python -m bench.review apply` refuses to write `approved.jsonl`.
-- Pattern for the generator: a failing assert often uses variables set up earlier in the test,
-  so the prompt should include that setup. That fix belongs in `bench/prompts.py` later.
+- Dec 8 review round 1: Claude Opus kept all 29 and hand-rewrote 7 prompts. An independent
+  Sonnet review found that too lenient: many prompts showed only 3 failing cases or runner-shortened
+  strings, so hidden checks were unspecified, and one hand rewrite had "now" and "expected" swapped.
+- Fix (generator, not hand edits): each prompt now has a "checks that must pass" section with every
+  test statement the commit added or changed (plus the setup variables and comments they rely on),
+  full strings instead of `[85 chars]`, and "Now / Expected" labels where the test source shows which
+  is which. Median prompt is now 2,175 characters, longest 9,580. Leak check: 0 hits.
+- Review round 2 (Sonnet and Opus, independently): no factual errors, all held-back tests fail at
+  the parent and pass at the fix. Both drop `1ff6e96406` (12 per-dialect type values to fit).
+  Recommendation in `recommendations.json`: keep 28, drop 1.
+- Not yet done: a person has to confirm and sign `Reviewed by:` in `review.md`.
+- Known gaps: fixture-driven tests (`tests/fixtures/*.sql`) are not held back or shown (affects
+  `0c6ca32315` and `b08c2e47d7`, where part of the fix goes ungraded). 15 failing examples still say
+  "Got one of these, the test wants the other" when the string appears in the test as both input and
+  output; the checks section pins the answer anyway.

@@ -42,10 +42,11 @@ def test_symptoms_read_full_statement_and_skip_diff(tmp_path):
     sym = failure_symptoms(OUT, IDS, tmp_path)
     doris = sym[IDS[0]][0]
     assert doris["repro"] == 'self.validate_identity(\n    "SELECT CURRENT_CATALOG()"\n)'
-    assert doris["error"] == "AssertionError: 'SELECT CURRENT_CATALOG()' != 'SELECT CURRENT_CATALOG'"
+    assert doris["error"] == "Now:      SELECT CURRENT_CATALOG\nExpected: SELECT CURRENT_CATALOG()"
     div = sym[IDS[1]][0]  # subtest: helper frame is not used as the repro, the case label is
     assert div["repro"] == "" and div["case"].startswith("[SELECT DIV(a, b + 1) -> duckdb]")
-    assert div["error"] == "AssertionError: 'SELECT a // b + 1' != 'SELECT a // (b + 1)'"
+    assert div["error"] == ("Got one of these, the test wants the other:\n"
+                            "  SELECT a // b + 1\n  SELECT a // (b + 1)")  # no test source to tell
 
 
 def test_prompt_has_no_leaks():
@@ -110,3 +111,33 @@ def test_review_rejects_leaky_edit(tmp_path):
     with pytest.raises(SystemExit, match="leaks"):
         review_main(["apply", str(tmp_path / "r.md"), str(tmp_path / "t.jsonl"), str(tmp_path / "a.jsonl")])
     assert not (tmp_path / "a.jsonl").exists()
+
+
+def test_full_strings_and_labels(tmp_path):
+    from bench.prompts import _label
+    src = 'self.validate_identity("SELECT -+128, +-128")'
+    assert _label("AssertionError: 'SELECT -128, -128' != 'SELECT -+128, +-128'", [], src) == \
+        "Now:      SELECT -128, -128\nExpected: SELECT -+128, +-128"
+    cut = "AssertionError: 'SELECT DATE_DIFF(CAST(x AS D[20 chars]EEK)' != 'SELECT DATE_DIFF(x, y, WEEK)'"
+    diff = ["- SELECT DATE_DIFF(CAST(x AS DATETIME), CAST(y AS DATETIME), WEEK)", "?  +++",
+            "+ SELECT DATE_DIFF(x, y, WEEK)"]
+    out = _label(cut, diff, '"SELECT DATE_DIFF(CAST(x AS DATETIME), CAST(y AS DATETIME), WEEK)"')
+    assert out == ("Now:      SELECT DATE_DIFF(x, y, WEEK)\n"
+                   "Expected: SELECT DATE_DIFF(CAST(x AS DATETIME), CAST(y AS DATETIME), WEEK)")
+    assert _label("AssertionError: 'a' != 'b'", [], "").startswith("Got one of these")
+
+
+def test_added_checks_include_hidden_assertions(tmp_path):
+    from bench.prompts import added_checks
+    f = tmp_path / "tests/test_x.py"; f.parent.mkdir(parents=True)
+    f.write_text("class T:\n    def test_y(self):\n        self.old()\n"
+                 "        self.first_fails()\n        for a in (1, 2):\n            self.hidden(a)\n")
+    diff = ("+++ b/tests/test_x.py\n@@ -1,4 +1,6 @@\n class T:\n     def test_y(self):\n"
+            "         self.old()\n+        self.first_fails()\n         for a in (1, 2):\n"
+            "+            self.hidden(a)\n")
+    checks = added_checks(diff, ["tests/test_x.py::T::test_y"], tmp_path)
+    assert checks == "self.first_fails()\nfor a in (1, 2):\n    self.hidden(a)"
+    t = build({"subject": "fix: y", "code_files": ["pkg/a.py"], "heldback": ["tests/test_x.py::T::test_y"]},
+              "", tmp_path, diff)
+    assert "All of these checks must pass" in t["prompt"] and "self.hidden(a)" in t["prompt"]
+    assert t["leaks"] == [] and "test_y" not in t["prompt"]
