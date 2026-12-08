@@ -16,5 +16,10 @@ Built with `python -m bench.build_tasks kaggle/t4_miner/t4_result.json <sqlglot 
   Unittest's +/- diff lines are left out.
 - The reproductions show the expected output, as a good bug report would. That is a hint, not the
   fix location; the review step is where a person drops any task where it gives too much away.
-- Not yet done: no one has reviewed `review.md`. Every task is `Decision: pending`, so
-  `python -m bench.review apply` refuses to write `approved.jsonl` until each one is keep or drop.
+- Claude's recommendations (`recommendations.json`, Dec 8): keep all 29, with 7 prompts rewritten.
+  Four had examples that used variables the agent never sees, one showed shared test-helper code,
+  and two spelled out the exact fix, so those are now described in words.
+- Not yet done: a person has to confirm the recommendations and sign `Reviewed by:` in
+  `review.md`. Until then `python -m bench.review apply` refuses to write `approved.jsonl`.
+- Pattern for the generator: a failing assert often uses variables set up earlier in the test,
+  so the prompt should include that setup. That fix belongs in `bench/prompts.py` later.
