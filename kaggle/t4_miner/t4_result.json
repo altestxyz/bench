@@ -1,0 +1,792 @@
+{
+ "minutes": 35.3,
+ "rows": [
+  {
+   "sha": "c8f86a3919",
+   "date": "2026-12-04",
+   "subject": "fix(lineage): resolve columns inside parenthesized queries (#9504)",
+   "status": "usable",
+   "test_files": [
+    "tests/test_lineage.py"
+   ],
+   "code_files": [
+    "sqlglot/lineage.py"
+   ],
+   "code_lines": 29,
+   "size": "M",
+   "heldback": [
+    "tests/test_lineage.py::TestLineage::test_parenthesized_query"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "4b9f8d181d",
+   "date": "2026-12-04",
+   "subject": "Update CHANGELOG.md for v30.38.0 [skip ci]",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "3bf93e9181",
+   "date": "2026-12-04",
+   "subject": "fix(doris): generate CURRENT_CATALOG with parentheses",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_doris.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/doris.py"
+   ],
+   "code_lines": 9,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_doris.py::TestDoris::test_identity"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "f33d7b6d88",
+   "date": "2026-12-04",
+   "subject": "fix(doris): preserve TIMESTAMPTZ and its precision",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_dialect.py",
+    "tests/dialects/test_doris.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/doris.py"
+   ],
+   "code_lines": 9,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_dialect.py::TestDialect::test_cast",
+    "tests/dialects/test_dialect.py::TestDialect::test_time",
+    "tests/dialects/test_doris.py::TestDoris::test_timestamptz"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "f517592352",
+   "date": "2026-12-04",
+   "subject": "fix(exasol): recognize ^= as a not-equal operator",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_exasol.py"
+   ],
+   "code_files": [
+    "sqlglot/dialects/exasol.py"
+   ],
+   "code_lines": 1,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_exasol.py::TestExasol::test_exasol"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "647920df8d",
+   "date": "2026-12-04",
+   "subject": "fix(bigquery): give a FROM-less SELECT a single-row source (#9501)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_bigquery.py",
+    "tests/dialects/test_duckdb.py",
+    "tests/test_parser.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/bigquery.py"
+   ],
+   "code_lines": 22,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_array_agg",
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_bigquery",
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_select_without_from",
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_duckdb",
+    "tests/test_parser.py::TestParser::test_window_clause_without_from"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "8883188b8e",
+   "date": "2026-12-04",
+   "subject": "fix(bigquery): diff TIMESTAMPs through DATETIME for WEEK and longer units (#9482)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_bigquery.py",
+    "tests/dialects/test_exasol.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/bigquery.py"
+   ],
+   "code_lines": 80,
+   "size": "L",
+   "heldback": [
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_date_diff_timestamp",
+    "tests/dialects/test_exasol.py::TestExasol::test_datetime_functions"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "7a7d95b1e8",
+   "date": "2026-12-04",
+   "subject": "chore: bump integration tests submodule",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "ea36c96eb6",
+   "date": "2026-12-04",
+   "subject": "fix(snowflake): infer integer type for date subtraction (#9496)",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "1e26ad6887",
+   "date": "2026-12-04",
+   "subject": "refactor(postgres): configure EXTRACT typing through dialect constants (#9495)",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "412e69ce2e",
+   "date": "2026-12-04",
+   "subject": "fix(duckdb): preserve slices with omitted start (#9491)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_duckdb.py"
+   ],
+   "code_files": [
+    "sqlglot/parser.py",
+    "sqlglot/parsers/duckdb.py",
+    "sqlglot/parsers/snowflake.py"
+   ],
+   "code_lines": 26,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_array_constructor_with_placeholders",
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_array_slice",
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_array_slice_with_placeholders"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "8acc3190d5",
+   "date": "2026-12-04",
+   "subject": "fix(bigquery): keep DIV operands grouped when transpiling (#9483)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_bigquery.py",
+    "tests/test_generator.py"
+   ],
+   "code_files": [
+    "sqlglot/generator.py",
+    "sqlglot/generators/duckdb.py",
+    "sqlglot/generators/hive.py",
+    "sqlglot/generators/mysql.py"
+   ],
+   "code_lines": 46,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_integer_division"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "489bce6f3f",
+   "date": "2026-12-04",
+   "subject": "Sync w/ integration tests",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "3eb5f2c25a",
+   "date": "2026-12-03",
+   "subject": "fix(optimizer): scope date interval folding by dialect (#9488)",
+   "status": "broke_tests",
+   "test_files": [
+    "tests/test_optimizer.py"
+   ],
+   "code_files": [
+    "sqlglot/dialects/bigquery.py",
+    "sqlglot/dialects/dialect.py",
+    "sqlglot/dialects/dremio.py",
+    "sqlglot/dialects/drill.py",
+    "sqlglot/dialects/duckdb.py",
+    "sqlglot/dialects/hive.py",
+    "sqlglot/dialects/mysql.py",
+    "sqlglot/dialects/oracle.py",
+    "sqlglot/dialects/postgres.py",
+    "sqlglot/dialects/presto.py",
+    "sqlglot/dialects/snowflake.py",
+    "sqlglot/dialects/spark.py",
+    "sqlglot/dialects/spark2.py",
+    "sqlglot/dialects/starrocks.py",
+    "sqlglot/optimizer/annotate_types.py",
+    "sqlglot/optimizer/canonicalize.py",
+    "sqlglot/optimizer/simplify.py"
+   ],
+   "code_lines": 127,
+   "size": "L",
+   "heldback": [
+    "tests/test_optimizer.py::TestOptimizer::test_date_interval_column",
+    "tests/test_optimizer.py::TestOptimizer::test_date_interval_dialects",
+    "tests/test_optimizer.py::TestOptimizer::test_duckdb_timestamp_precision_in_interval_arithmetic",
+    "tests/test_optimizer.py::TestOptimizer::test_presto_date_interval_predicate"
+   ],
+   "broke": [
+    "tests/test_optimizer.py::TestOptimizer::test_canonicalize",
+    "tests/test_optimizer.py::TestOptimizer::test_optimize",
+    "tests/test_optimizer.py::TestOptimizer::test_simplify"
+   ],
+   "leaks": []
+  },
+  {
+   "sha": "e4bc3c45cc",
+   "date": "2026-12-03",
+   "subject": "fix(duckdb): preserve bare JSON keys (#9494)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_duckdb.py"
+   ],
+   "code_files": [
+    "sqlglot/dialects/duckdb.py"
+   ],
+   "code_lines": 19,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_duckdb",
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_json_path_bare_keys",
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_json_path_numeric_keys",
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_json_path_wildcard_version"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "dd9fd6c76e",
+   "date": "2026-12-03",
+   "subject": "feat(trino): support named EXECUTE statements (#9492)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_trino.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/presto.py",
+    "sqlglot/parsers/trino.py"
+   ],
+   "code_lines": 36,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_trino.py::TestTrino::test_execute",
+    "tests/dialects/test_trino.py::TestTrino::test_execute_comments",
+    "tests/dialects/test_trino.py::TestTrino::test_execute_return_status"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "aec8d1d5d6",
+   "date": "2026-12-03",
+   "subject": "chore: bump integration tests submodule",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "a91a7ebadc",
+   "date": "2026-12-03",
+   "subject": "fix: Add support for Snowflake CONCAT_WS numeric type annotation (#9489)",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "c4f748e0d5",
+   "date": "2026-12-03",
+   "subject": "fix(expressions): preserve negative decimal literal precision (#9493)",
+   "status": "usable",
+   "test_files": [
+    "tests/test_expressions.py"
+   ],
+   "code_files": [
+    "sqlglot/expressions/core.py"
+   ],
+   "code_lines": 2,
+   "size": "S",
+   "heldback": [
+    "tests/test_expressions.py::TestExprs::test_literal_number_decimal"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "47809afc51",
+   "date": "2026-12-03",
+   "subject": "chore: bump integration tests submodule",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "15b6ea4a95",
+   "date": "2026-12-03",
+   "subject": "chore: bump integration tests submodule",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "b408bb0aa1",
+   "date": "2026-12-03",
+   "subject": "chore: bump integration tests submodule",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "2934690351",
+   "date": "2026-12-03",
+   "subject": "feat(snowflake): Infer TIMESTAMP_NTZ for DATEADD/TIMEADD string input (#9473)",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "52df48f7eb",
+   "date": "2026-12-03",
+   "subject": "fix(snowflake): DIV0NULL returns NULL for NULL dividend (#9427)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_snowflake.py"
+   ],
+   "code_files": [
+    "sqlglot/parsers/snowflake.py"
+   ],
+   "code_lines": 6,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_snowflake.py::TestSnowflake::test_snowflake"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "71afc41366",
+   "date": "2026-12-03",
+   "subject": "fix(optimizer): preserve time when folding date intervals (#9485)",
+   "status": "usable",
+   "test_files": [
+    "tests/test_optimizer.py"
+   ],
+   "code_files": [
+    "sqlglot/optimizer/simplify.py"
+   ],
+   "code_lines": 55,
+   "size": "L",
+   "heldback": [
+    "tests/test_optimizer.py::TestOptimizer::test_simplify_date_interval_without_types"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "976ddf9a80",
+   "date": "2026-12-03",
+   "subject": "fix(duckdb,postgres): parse 'ago' modifier in INTERVAL strings (#9436)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_postgres.py",
+    "tests/test_parser.py"
+   ],
+   "code_files": [
+    "sqlglot/expressions/builders.py",
+    "sqlglot/parser.py",
+    "sqlglot/parsers/postgres.py"
+   ],
+   "code_lines": 42,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_postgres.py::TestPostgres::test_single_unit_interval",
+    "tests/dialects/test_postgres.py::TestPostgres::test_single_unit_iso_interval",
+    "tests/test_parser.py::TestParser::test_parse_intervals"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "21d0e1832f",
+   "date": "2026-12-03",
+   "subject": "fix(duckdb): preserve null values for Snowflake MAX_BY and MIN_BY (#9484)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_duckdb.py",
+    "tests/dialects/test_snowflake.py"
+   ],
+   "code_files": [
+    "sqlglot/expressions/aggregate.py",
+    "sqlglot/generators/duckdb.py",
+    "sqlglot/parser.py",
+    "sqlglot/parsers/duckdb.py",
+    "sqlglot/parsers/snowflake.py"
+   ],
+   "code_lines": 84,
+   "size": "L",
+   "heldback": [
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_arg_min_max",
+    "tests/dialects/test_snowflake.py::TestSnowflake::test_max_by_min_by"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "9e0aaf1546",
+   "date": "2026-12-03",
+   "subject": "fix(clickhouse): preserve dateDiff boundary counts",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_clickhouse.py"
+   ],
+   "code_files": [
+    "sqlglot/parsers/clickhouse.py"
+   ],
+   "code_lines": 4,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_clickhouse.py::TestClickhouse::test_clickhouse",
+    "tests/dialects/test_clickhouse.py::TestClickhouse::test_date_diff_units"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "6368089af0",
+   "date": "2026-12-03",
+   "subject": "fix(doris): preserve the separator in GROUP_CONCAT with DISTINCT",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_doris.py"
+   ],
+   "code_files": [
+    "sqlglot/dialects/dialect.py",
+    "sqlglot/generators/doris.py",
+    "sqlglot/parsers/doris.py"
+   ],
+   "code_lines": 10,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_doris.py::TestDoris::test_group_concat"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "0c6ca32315",
+   "date": "2026-12-03",
+   "subject": "fix(clickhouse): distinguish approximate and exact quantiles",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_clickhouse.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/clickhouse.py",
+    "sqlglot/parsers/clickhouse.py",
+    "sqlglot/typing/clickhouse.py"
+   ],
+   "code_lines": 45,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_clickhouse.py::TestClickhouse::test_quantile"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "c87f34221f",
+   "date": "2026-12-03",
+   "subject": "fix(clickhouse): preserve DAY_OF_WEEK alias arguments",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_clickhouse.py"
+   ],
+   "code_files": [
+    "sqlglot/parsers/clickhouse.py"
+   ],
+   "code_lines": 3,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_clickhouse.py::TestClickhouse::test_clickhouse"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "96f87cf54a",
+   "date": "2026-12-03",
+   "subject": "fix(bigquery): cast the DATETIME side of a comparison with a TIMESTAMP (#9461)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_bigquery.py"
+   ],
+   "code_files": [
+    "sqlglot/dialects/dialect.py",
+    "sqlglot/generators/bigquery.py"
+   ],
+   "code_lines": 37,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_compare_zoned_with_zoneless"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "d560443938",
+   "date": "2026-12-03",
+   "subject": "fix(oracle): preserve built-in names during qualification [CODEX] (#9472)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_oracle.py"
+   ],
+   "code_files": [
+    "sqlglot/dialects/dialect.py",
+    "sqlglot/dialects/oracle.py",
+    "sqlglot/dialects/snowflake.py",
+    "sqlglot/generators/oracle.py",
+    "sqlglot/optimizer/helpers.py",
+    "sqlglot/optimizer/isolate_table_selects.py",
+    "sqlglot/optimizer/qualify_columns.py",
+    "sqlglot/optimizer/scope.py",
+    "sqlglot/parsers/oracle.py"
+   ],
+   "code_lines": 118,
+   "size": "L",
+   "heldback": [
+    "tests/dialects/test_oracle.py::TestOracle::test_merge_ora_rowscn",
+    "tests/dialects/test_oracle.py::TestOracle::test_ora_rowscn_source",
+    "tests/dialects/test_oracle.py::TestOracle::test_pseudocolumns",
+    "tests/dialects/test_oracle.py::TestOracle::test_user_and_uid"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "fbf2334c15",
+   "date": "2026-12-03",
+   "subject": "Sync w/ integration tests",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "f5b22c1d29",
+   "date": "2026-12-02",
+   "subject": "fix(tsql): infer integer literal types by value for T-SQL / Fabric (#9465)",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "1ff6e96406",
+   "date": "2026-12-02",
+   "subject": "fix(mysql): infer integer literal types by value for MySQL, Doris, SingleStore, and StarRocks (#9422)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_doris.py",
+    "tests/dialects/test_singlestore.py",
+    "tests/test_optimizer.py"
+   ],
+   "code_files": [
+    "sqlglot/dialects/doris.py",
+    "sqlglot/dialects/mysql.py",
+    "sqlglot/dialects/singlestore.py",
+    "sqlglot/dialects/starrocks.py",
+    "sqlglot/parsers/doris.py",
+    "sqlglot/parsers/singlestore.py",
+    "sqlglot/typing/__init__.py",
+    "sqlglot/typing/doris.py",
+    "sqlglot/typing/mysql.py"
+   ],
+   "code_lines": 176,
+   "size": "L",
+   "heldback": [
+    "tests/dialects/test_doris.py::TestDoris::test_doris",
+    "tests/dialects/test_singlestore.py::TestSingleStore::test_singlestore",
+    "tests/test_optimizer.py::TestOptimizer::test_mysql_family_integer_overflow"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "c321d9fd48",
+   "date": "2026-12-02",
+   "subject": "feat(presto): translate Joda zone offsets in FORMAT_DATETIME (#9470)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_trino.py"
+   ],
+   "code_files": [
+    "sqlglot/dialects/presto.py"
+   ],
+   "code_lines": 6,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_trino.py::TestTrino::test_format_datetime"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "471d31dd99",
+   "date": "2026-12-02",
+   "subject": "fix: correct ISO weekday numbering in Spark and SingleStore (#9471)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_presto.py",
+    "tests/dialects/test_singlestore.py",
+    "tests/dialects/test_snowflake.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/singlestore.py",
+    "sqlglot/generators/spark2.py"
+   ],
+   "code_lines": 6,
+   "size": "S",
+   "heldback": [
+    "tests/dialects/test_presto.py::TestPresto::test_time",
+    "tests/dialects/test_singlestore.py::TestSingleStore::test_date_parts_functions",
+    "tests/dialects/test_snowflake.py::TestSnowflake::test_snowflake"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "1f6b51a1b8",
+   "date": "2026-12-02",
+   "subject": "fix(postgres): generate STRUCT as ROW (#9469)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_postgres.py",
+    "tests/dialects/test_redshift.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/postgres.py",
+    "sqlglot/generators/redshift.py",
+    "sqlglot/parsers/postgres.py"
+   ],
+   "code_lines": 17,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_postgres.py::TestPostgres::test_struct",
+    "tests/dialects/test_redshift.py::TestRedshift::test_struct"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "b5608695b6",
+   "date": "2026-12-02",
+   "subject": "Sync w/ integration tests",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "2b09e4ccc6",
+   "date": "2026-12-02",
+   "subject": "feat(Snowflake): Support Snowflake ST_X and ST_Y float type (#9464)",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "e0407c4a42",
+   "date": "2026-12-02",
+   "subject": "Update CHANGELOG.md for v30.37.0 [skip ci]",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "a7124cf8e6",
+   "date": "2026-12-02",
+   "subject": "fix(duckdb): handle dynamic time zones in BigQuery TIMESTAMP (#9448)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_bigquery.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/duckdb.py"
+   ],
+   "code_lines": 46,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_bigquery.py::TestBigQuery::test_bigquery"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "543db9ac80",
+   "date": "2026-12-02",
+   "subject": "Sync w/ integration tests",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "b930f0dc17",
+   "date": "2026-12-02",
+   "subject": "fix(duckdb): transpile BigQuery CURRENT_DATETIME [CODEX] (#9447)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_duckdb.py"
+   ],
+   "code_files": [
+    "sqlglot/generators/duckdb.py"
+   ],
+   "code_lines": 18,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_duckdb.py::TestDuckDB::test_current_datetime"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "3cec252a93",
+   "date": "2026-12-01",
+   "subject": "fix(optimizer): keep columns with same name as merge columns (#9435)",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "3735afd137",
+   "date": "2026-12-01",
+   "subject": "chore: sync integration tests after BigQuery division fix",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "b98a218191",
+   "date": "2026-12-01",
+   "subject": "fix(clickhouse): normalize dateDiff unit aliases (#9463)",
+   "status": "usable",
+   "test_files": [
+    "tests/dialects/test_clickhouse.py"
+   ],
+   "code_files": [
+    "sqlglot/parsers/clickhouse.py"
+   ],
+   "code_lines": 46,
+   "size": "M",
+   "heldback": [
+    "tests/dialects/test_clickhouse.py::TestClickhouse::test_date_diff_units"
+   ],
+   "broke": [],
+   "leaks": []
+  },
+  {
+   "sha": "505f20561d",
+   "date": "2026-12-01",
+   "subject": "fix(bigquery): infer decimal division types for fractional literals (#9423)",
+   "status": "no_tests_or_code"
+  },
+  {
+   "sha": "b08c2e47d7",
+   "date": "2026-12-01",
+   "subject": "fix(optimizer): scope subqueries in UNNEST expressions (#9462)",
+   "status": "usable",
+   "test_files": [
+    "tests/test_optimizer.py"
+   ],
+   "code_files": [
+    "sqlglot/optimizer/scope.py"
+   ],
+   "code_lines": 4,
+   "size": "S",
+   "heldback": [
+    "tests/test_optimizer.py::TestOptimizer::test_scope"
+   ],
+   "broke": [],
+   "leaks": []
+  }
+ ]
+}
