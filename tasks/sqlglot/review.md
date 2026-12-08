@@ -4,9 +4,9 @@
 fix in the repo's history. The agent sees only the text in the grey box (the "prompt"), then has to fix the
 library so the hidden tests pass. A bad prompt makes a bad test, so each one needs a check.
 
-**What Claude did.** It read every prompt and filled in a recommendation: `Decision: keep` or `Decision: drop`,
-with the reason just above it. Where a prompt was unclear or gave the answer away, it rewrote it
-and says so in the reason.
+**What Claude did.** It checked every prompt against the real tests and filled in a recommendation:
+`Decision: keep` or `Decision: drop`, with the reason just above it. Any prompt it rewrote
+says so in the reason.
 
 **What you do.**
 1. Skim the reasons. Change any `Decision:` you disagree with to `keep` or `drop`.
@@ -18,7 +18,7 @@ and says so in the reason.
 **Drop a task if** the prompt gives away where or how to fix it, it's too vague to act on,
 or the example looks wrong.
 
-**Recommendations:** 22 keep, 7 keep (prompt rewritten).
+**Recommendations:** 1 drop, 28 keep.
 
 Reviewed by: 
 
@@ -31,7 +31,7 @@ Reviewed by:
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Prompt rewritten: the example used variables the agent never sees, so Claude wrote the setup in.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -40,20 +40,61 @@ Decision: keep
 
 Type: bug report. Area: lineage.
 
-Column lineage gives wrong or incomplete results when the query is wrapped in parentheses:
+These checks fail on the current code:
+
+Case: `(sql='(SELECT a FROM t)')`
+
+```python
+self.assertIsInstance(leaf.expression, sqlglot.exp.Table)
+```
+
+Result:
+
+```
+AssertionError: Placeholder() is not an instance of <class 'sqlglot.expressions.query.Table'>
+```
+
+Case: `(sql='((SELECT a FROM t)) ORDER BY (SELECT MAX(b) FROM u)')`
+
+```python
+self.assertEqual([leaf.name for leaf in leaves], expected)
+```
+
+Result:
+
+```
+AssertionError: Lists differ: ['u.b'] != ['t.a']
+```
+
+Case: `(sql='CREATE VIEW v AS (WITH c AS (SELECT a FROM t) SELECT a FROM c)')`
+
+```python
+self.assertEqual([leaf.name for leaf in leaves], expected)
+```
+
+Result:
+
+```
+AssertionError: Lists differ: ['c.a'] != ['t.a']
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
 
 ```python
 schema = {"t": {"a": "INT"}, "u": {"b": "INT"}}
-node = lineage("a", sql, schema=schema)
-leaves = [n for n in node.walk() if not n.downstream]
+for sql, expected in (
+    ("(SELECT a FROM t)", ["t.a"]),
+    ("((SELECT a FROM t)) ORDER BY (SELECT MAX(b) FROM u)", ["t.a"]),
+    ("CREATE VIEW v AS (WITH c AS (SELECT a FROM t) SELECT a FROM c)", ["t.a"]),
+    ("CREATE VIEW v AS ((SELECT a FROM t) UNION ALL (SELECT b FROM u))", ["t.a", "u.b"]),
+):
+    with self.subTest(sql=sql):
+        node = lineage("a", sql, schema=schema)
+        leaves = [n for n in node.walk() if not n.downstream]
+        self.assertEqual([leaf.name for leaf in leaves], expected)
+        for leaf in leaves:
+            self.assertIsInstance(leaf.expression, sqlglot.exp.Table)
 ```
-
-| sql | leaf names now | expected |
-|---|---|---|
-| `(SELECT a FROM t)` | leaf is a Placeholder, not a Table | `['t.a']`, each leaf a Table |
-| `((SELECT a FROM t)) ORDER BY (SELECT MAX(b) FROM u)` | `['u.b']` | `['t.a']` |
-| `CREATE VIEW v AS (WITH c AS (SELECT a FROM t) SELECT a FROM c)` | `['c.a']` | `['t.a']` |
-| `CREATE VIEW v AS ((SELECT a FROM t) UNION ALL (SELECT b FROM u))` | `['t.a']` | `['t.a', 'u.b']` |
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -65,7 +106,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear, small fix. The example shows the wanted output, which is normal for this repo.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -83,7 +124,14 @@ self.validate_identity("SELECT CURRENT_CATALOG()")
 Result:
 
 ```
-AssertionError: 'SELECT CURRENT_CATALOG()' != 'SELECT CURRENT_CATALOG'
+Now:      SELECT CURRENT_CATALOG
+Expected: SELECT CURRENT_CATALOG()
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_identity("SELECT CURRENT_CATALOG()")
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -96,7 +144,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Prompt rewritten: removed a block of shared test-helper code that said nothing about the bug.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -105,14 +153,137 @@ Decision: keep
 
 Type: bug report. Area: doris.
 
-Generating Doris SQL turns TIMESTAMPTZ into DATETIME:
+These checks fail on the current code:
 
-| Input | Doris output now | Expected |
-|---|---|---|
-| `CAST(a AS TIMESTAMPTZ)` | `CAST(a AS DATETIME)` | `CAST(a AS TIMESTAMPTZ)` |
-| `TIME_STR_TO_TIME('2020-01-01 12:13:14-08:00', 'America/Los_Angeles')` | `CAST('2020-01-01 12:13:14-08:00' AS DATETIME)` | `CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)` |
+Case: `[CAST(a AS TIMESTAMPTZ) -> doris]`
 
-The precision, as in `TIMESTAMPTZ(6)`, should be kept too.
+```python
+self.assertEqual(
+    expression.sql(
+        write_dialect,
+        unsupported_level=ErrorLevel.IGNORE,
+        pretty=pretty,
+        identify=identify,
+    ),
+    write_sql,
+)
+```
+
+Result:
+
+```
+Got one of these, the test wants the other:
+  CAST(a AS DATETIME)
+  CAST(a AS TIMESTAMPTZ)
+```
+
+Case: `[TIME_STR_TO_TIME('2020-01-01 12:13:14-08:00', 'America/Los_Angeles') -> doris]`
+
+```python
+self.assertEqual(
+    expression.sql(
+        write_dialect,
+        unsupported_level=ErrorLevel.IGNORE,
+        pretty=pretty,
+        identify=identify,
+    ),
+    write_sql,
+)
+```
+
+Result:
+
+```
+Now:      CAST('2020-01-01 12:13:14-08:00' AS DATETIME)
+Expected: CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)
+```
+
+Case: `[TIME_STR_TO_TIME(col, 'America/Los_Angeles') -> doris]`
+
+```python
+self.assertEqual(
+    expression.sql(
+        write_dialect,
+        unsupported_level=ErrorLevel.IGNORE,
+        pretty=pretty,
+        identify=identify,
+    ),
+    write_sql,
+)
+```
+
+Result:
+
+```
+Now:      CAST(col AS DATETIME)
+Expected: CAST(col AS TIMESTAMPTZ)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_all(
+    "CAST(a AS TIMESTAMPTZ)",
+    write={
+        "starrocks": "TIMESTAMP(a)",
+        "redshift": "CAST(a AS TIMESTAMP WITH TIME ZONE)",
+        "doris": "CAST(a AS TIMESTAMPTZ)",
+        "mysql": "TIMESTAMP(a)",
+    },
+)
+self.validate_all(
+    "TIME_STR_TO_TIME('2020-01-01 12:13:14-08:00', 'America/Los_Angeles')",
+    write={
+        "bigquery": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMP)",
+        "databricks": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMP)",
+        "duckdb": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)",
+        "tsql": "CAST('2020-01-01 12:13:14-08:00' AS DATETIMEOFFSET) AT TIME ZONE 'UTC'",
+        "mysql": "TIMESTAMP('2020-01-01 12:13:14-08:00')",
+        "postgres": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)",
+        "redshift": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMP WITH TIME ZONE)",
+        "snowflake": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)",
+        "spark": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMP)",
+        "trino": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMP WITH TIME ZONE)",
+        "clickhouse": "CAST('2020-01-01 12:13:14' AS DateTime64(6, 'America/Los_Angeles'))",
+        "drill": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMP)",
+        "hive": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMP)",
+        "presto": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMP WITH TIME ZONE)",
+        "sqlite": "'2020-01-01 12:13:14-08:00'",
+        "doris": "CAST('2020-01-01 12:13:14-08:00' AS TIMESTAMPTZ)",
+    },
+)
+self.validate_all(
+    "TIME_STR_TO_TIME(col, 'America/Los_Angeles')",
+    write={
+        "bigquery": "CAST(col AS TIMESTAMP)",
+        "databricks": "CAST(col AS TIMESTAMP)",
+        "duckdb": "CAST(col AS TIMESTAMPTZ)",
+        "tsql": "CAST(col AS DATETIMEOFFSET) AT TIME ZONE 'UTC'",
+        "mysql": "TIMESTAMP(col)",
+        "postgres": "CAST(col AS TIMESTAMPTZ)",
+        "redshift": "CAST(col AS TIMESTAMP WITH TIME ZONE)",
+        "snowflake": "CAST(col AS TIMESTAMPTZ)",
+        "spark": "CAST(col AS TIMESTAMP)",
+        "trino": "CAST(col AS TIMESTAMP WITH TIME ZONE)",
+        "clickhouse": "CAST(col AS DateTime64(6, 'America/Los_Angeles'))",
+        "drill": "CAST(col AS TIMESTAMP)",
+        "hive": "CAST(col AS TIMESTAMP)",
+        "presto": "CAST(col AS TIMESTAMP WITH TIME ZONE)",
+        "sqlite": "col",
+        "doris": "CAST(col AS TIMESTAMPTZ)",
+    },
+)
+sql = "CREATE TABLE t (ts TIMESTAMPTZ, ts0 TIMESTAMPTZ(0), ts6 TIMESTAMPTZ(6))"
+self.validate_all(
+    sql,
+    write={
+        "doris": sql,
+        "doris, version=4.0.3": sql,
+        "doris, version=4.0.2": "CREATE TABLE t (ts DATETIME, ts0 DATETIME(0), ts6 DATETIME(6))",
+        "doris, version=3.1": UnsupportedError,
+    },
+)
+```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -124,7 +295,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear and tiny (1 line). A good easy task.
+Claude recommends **keep**: Trivial (1 line) but fully specified; a useful easy task.
 
 Decision: keep
 
@@ -146,6 +317,12 @@ sqlglot.errors.ParseError: Required keyword: 'expression' missing for <class 'sq
 SELECT 1 ^= 0, 1^=1
 ```
 
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_identity("SELECT 1 ^= 0, 1^=1", "SELECT 1 <> 0, 1 <> 1")
+```
+
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
 
@@ -156,7 +333,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 5 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear: the examples show the missing FROM (SELECT 1).
+Claude recommends **keep**: The checks used to be cut off; now shown in full. Sonnet notes the rule for adding FROM (SELECT 1) is fiddly but fully pinned.
 
 Decision: keep
 
@@ -172,7 +349,9 @@ Case: `[SELECT ARRAY_AGG(x ORDER BY x) -> bigquery]`
 Result:
 
 ```
-AssertionError: 'SELECT ARRAY_AGG(x ORDER BY x)' != 'SELECT ARRAY_AGG(x ORDER BY x) FROM (SELECT 1)'
+Got one of these, the test wants the other:
+  SELECT ARRAY_AGG(x ORDER BY x)
+  SELECT ARRAY_AGG(x ORDER BY x) FROM (SELECT 1)
 ```
 
 Case: `[SELECT ARRAY_AGG(DISTINCT x ORDER BY x) -> bigquery]`
@@ -180,7 +359,9 @@ Case: `[SELECT ARRAY_AGG(DISTINCT x ORDER BY x) -> bigquery]`
 Result:
 
 ```
-AssertionError: 'SELECT ARRAY_AGG(DISTINCT x ORDER BY x)' != 'SELECT ARRAY_AGG(DISTINCT x ORDER BY x) FROM (SELECT 1)'
+Got one of these, the test wants the other:
+  SELECT ARRAY_AGG(DISTINCT x ORDER BY x)
+  SELECT ARRAY_AGG(DISTINCT x ORDER BY x) FROM (SELECT 1)
 ```
 
 Case: `[SELECT ARRAY_AGG(x ORDER BY col1 ASC, col2 DESC) -> bigquery]`
@@ -188,7 +369,228 @@ Case: `[SELECT ARRAY_AGG(x ORDER BY col1 ASC, col2 DESC) -> bigquery]`
 Result:
 
 ```
-AssertionError: 'SELECT ARRAY_AGG(x ORDER BY col1 ASC, col2 DESC)' != 'SELECT ARRAY_AGG(x ORDER BY col1 ASC, col2 DESC) FROM (SELECT 1)'
+Got one of these, the test wants the other:
+  SELECT ARRAY_AGG(x ORDER BY col1 ASC, col2 DESC)
+  SELECT ARRAY_AGG(x ORDER BY col1 ASC, col2 DESC) FROM (SELECT 1)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+for distinct in ("", "DISTINCT "):
+    self.validate_all(
+        f"SELECT ARRAY_AGG({distinct}x ORDER BY x)",
+        write={
+            "bigquery": f"SELECT ARRAY_AGG({distinct}x ORDER BY x) FROM (SELECT 1)",
+            "snowflake": f"SELECT ARRAY_AGG({distinct}x) WITHIN GROUP (ORDER BY x NULLS FIRST)",
+        },
+    )
+for nulls in ("", " IGNORE NULLS", " RESPECT NULLS"):
+    self.validate_all(
+        f"SELECT ARRAY_AGG(x{nulls} ORDER BY col1 ASC, col2 DESC)",
+        write={
+            "bigquery": f"SELECT ARRAY_AGG(x{nulls} ORDER BY col1 ASC, col2 DESC) FROM (SELECT 1)",
+            "snowflake": "SELECT ARRAY_AGG(x) WITHIN GROUP (ORDER BY col1 ASC NULLS FIRST, col2 DESC NULLS LAST)",
+        },
+    )
+self.validate_identity(
+    "SELECT x, 1 AS y GROUP BY 1 ORDER BY 1",
+    "SELECT x, 1 AS y FROM (SELECT 1) GROUP BY 1 ORDER BY 1",
+)
+self.validate_identity(
+    "SELECT DISTINCT AS STRUCT 1 AS a, 2 AS b",
+    "SELECT DISTINCT AS STRUCT 1 AS a, 2 AS b FROM (SELECT 1)",
+)
+self.validate_identity(
+    "SELECT COUNT(x RESPECT NULLS)", "SELECT COUNT(x RESPECT NULLS) FROM (SELECT 1)"
+)
+self.validate_identity(
+    "SELECT LAST_VALUE(x IGNORE NULLS) OVER y AS x",
+    "SELECT LAST_VALUE(x IGNORE NULLS) OVER y AS x FROM (SELECT 1)",
+)
+self.validate_all(
+    "SELECT SUM(x IGNORE NULLS) AS x FROM (SELECT 1)",
+    read={
+        "bigquery": "SELECT SUM(x IGNORE NULLS) AS x",
+        "duckdb": "SELECT SUM(x IGNORE NULLS) AS x",
+        "spark": "SELECT SUM(x) IGNORE NULLS AS x",
+        "snowflake": "SELECT SUM(x) IGNORE NULLS AS x",
+    },
+    write={
+        "bigquery": "SELECT SUM(x IGNORE NULLS) AS x FROM (SELECT 1)",
+        "duckdb": "SELECT SUM(x) AS x FROM (SELECT 1)",
+        "postgres": UnsupportedError,
+        "spark": "SELECT SUM(x) IGNORE NULLS AS x FROM (SELECT 1)",
+        "snowflake": "SELECT SUM(x) IGNORE NULLS AS x FROM (SELECT 1)",
+    },
+)
+self.validate_all(
+    "SELECT SUM(x RESPECT NULLS) AS x FROM (SELECT 1)",
+    read={
+        "bigquery": "SELECT SUM(x RESPECT NULLS) AS x",
+        "spark": "SELECT SUM(x) RESPECT NULLS AS x",
+        "snowflake": "SELECT SUM(x) RESPECT NULLS AS x",
+    },
+    write={
+        "bigquery": "SELECT SUM(x RESPECT NULLS) AS x FROM (SELECT 1)",
+        "duckdb": "SELECT SUM(x) AS x FROM (SELECT 1)",
+        "postgres": UnsupportedError,
+        "spark": "SELECT SUM(x) RESPECT NULLS AS x FROM (SELECT 1)",
+        "snowflake": "SELECT SUM(x) RESPECT NULLS AS x FROM (SELECT 1)",
+    },
+)
+self.validate_all(
+    "SELECT PERCENTILE_CONT(x, 0.5 RESPECT NULLS) OVER () FROM (SELECT 1)",
+    write={
+        "bigquery": "SELECT PERCENTILE_CONT(x, 0.5 RESPECT NULLS) OVER () FROM (SELECT 1)",
+        "duckdb": "SELECT QUANTILE_CONT(x, 0.5) OVER () FROM (SELECT 1)",
+        "spark": "SELECT PERCENTILE_CONT(x, 0.5) RESPECT NULLS OVER () FROM (SELECT 1)",
+    },
+)
+self.validate_all(
+    "SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY x LIMIT 10) AS x FROM (SELECT 1)",
+    write={
+        "bigquery": "SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY x LIMIT 10) AS x FROM (SELECT 1)",
+        "duckdb": UnsupportedError,
+        "spark": "SELECT COLLECT_LIST(DISTINCT x ORDER BY x LIMIT 10) IGNORE NULLS AS x FROM (SELECT 1)",
+    },
+)
+self.validate_all(
+    "SELECT ARRAY_AGG(x IGNORE NULLS) AS x FROM (SELECT 1)",
+    write={
+        "bigquery": "SELECT ARRAY_AGG(x IGNORE NULLS) AS x FROM (SELECT 1)",
+        "duckdb": "SELECT ARRAY_AGG(x) FILTER(WHERE x IS NOT NULL) AS x FROM (SELECT 1)",
+    },
+)
+self.validate_all(
+    "SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY x) AS x FROM (SELECT 1)",
+    write={
+        "bigquery": "SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY x) AS x FROM (SELECT 1)",
+        "duckdb": "SELECT ARRAY_AGG(DISTINCT x ORDER BY x NULLS FIRST) FILTER(WHERE x IS NOT NULL) AS x FROM (SELECT 1)",
+        "spark": "SELECT COLLECT_LIST(DISTINCT x) IGNORE NULLS AS x FROM (SELECT 1)",
+    },
+)
+self.validate_all(
+    "SELECT COUNTIF(x) FROM (SELECT 1)",
+    read={
+        "clickhouse": "SELECT countIf(x)",
+        "duckdb": "SELECT COUNT_IF(x)",
+    },
+    write={
+        "bigquery": "SELECT COUNTIF(x) FROM (SELECT 1)",
+        "clickhouse": "SELECT countIf(x) FROM (SELECT 1)",
+        "duckdb": "SELECT COUNT_IF(x) FROM (SELECT 1)",
+    },
+)
+jdbc_key_query = "SELECT CAST(NULL AS VARCHAR) AS TABLE_CAT WHERE FALSE"
+self.validate_all(
+    "SELECT CAST(NULL AS STRING) AS TABLE_CAT FROM (SELECT 1) WHERE FALSE",
+    read={
+        "postgres": jdbc_key_query,
+        "trino": jdbc_key_query,
+    },
+)
+self.validate_all(
+    jdbc_key_query,
+    write={
+        "bigquery": "SELECT CAST(NULL AS STRING) AS TABLE_CAT FROM (SELECT 1) WHERE FALSE",
+        "duckdb": "SELECT CAST(NULL AS TEXT) AS TABLE_CAT WHERE FALSE",
+        "postgres": jdbc_key_query,
+    },
+)
+for source, target in (
+    ("SELECT 1 WHERE TRUE", "SELECT 1 FROM (SELECT 1) WHERE TRUE"),
+    ("SELECT 1 GROUP BY 1", "SELECT 1 FROM (SELECT 1) GROUP BY 1"),
+    (
+        "SELECT COUNT(*) HAVING COUNT(*) > 0",
+        "SELECT COUNT(*) FROM (SELECT 1) HAVING COUNT(*) > 0",
+    ),
+    (
+        "SELECT 1 QUALIFY ROW_NUMBER() OVER () = 1",
+        "SELECT 1 FROM (SELECT 1) QUALIFY ROW_NUMBER() OVER () = 1",
+    ),
+    ("SELECT 1 ORDER BY 1", "SELECT 1 FROM (SELECT 1) ORDER BY 1"),
+    ("SELECT DISTINCT 1", "SELECT DISTINCT 1 FROM (SELECT 1)"),
+    ("SELECT COUNT(*)", "SELECT COUNT(*) FROM (SELECT 1)"),
+    ("SELECT ROW_NUMBER() OVER ()", "SELECT ROW_NUMBER() OVER () FROM (SELECT 1)"),
+    ("SELECT 1 WINDOW w AS ()", "SELECT 1 FROM (SELECT 1) WINDOW w AS ()"),
+    ("SELECT 1 AS x ORDER BY x", "SELECT 1 AS x FROM (SELECT 1) ORDER BY x"),
+    ("SELECT 1 AS x ORDER BY X", "SELECT 1 AS x FROM (SELECT 1) ORDER BY X"),
+    ("SELECT 1 AS x GROUP BY x", "SELECT 1 AS x FROM (SELECT 1) GROUP BY x"),
+    (
+        "SELECT COUNT(1) AS c ORDER BY c",
+        "SELECT COUNT(1) AS c FROM (SELECT 1) ORDER BY c",
+    ),
+    (
+        "SELECT ROW_NUMBER() OVER () AS rn QUALIFY rn = 1",
+        "SELECT ROW_NUMBER() OVER () AS rn FROM (SELECT 1) QUALIFY rn = 1",
+    ),
+    (
+        "SELECT 1 AS x GROUP BY x ORDER BY ARRAY_LENGTH(ARRAY_AGG(x ORDER BY x))",
+        "SELECT 1 AS x FROM (SELECT 1) GROUP BY x ORDER BY ARRAY_LENGTH(ARRAY_AGG(x ORDER BY x))",
+    ),
+    (
+        "WITH cte AS (SELECT COUNT(*) AS c) SELECT * FROM cte",
+        "WITH cte AS (SELECT COUNT(*) AS c FROM (SELECT 1)) SELECT * FROM cte",
+    ),
+    (
+        "SELECT COUNT(*) UNION ALL SELECT 1",
+        "SELECT COUNT(*) FROM (SELECT 1) UNION ALL SELECT 1",
+    ),
+):
+    with self.subTest(source=source):
+        self.validate_all(target, read={"": source})
+for sql in (
+    "SELECT 1",
+    "SELECT 1 LIMIT 1",
+    "SELECT 1 FROM t WHERE TRUE",
+):
+    with self.subTest(sql=sql):
+        self.validate_identity(sql)
+self.validate_all(
+    "SELECT 1 AS x FROM (SELECT 1) ORDER BY x NULLS LAST",
+    read={"trino": "SELECT 1 AS x ORDER BY x"},
+)
+self.validate_all(
+    "SELECT (SELECT t.x FROM (SELECT 1) WHERE t.x > 0) FROM t",
+    read={"trino": "SELECT (SELECT t.x WHERE t.x > 0) FROM t"},
+)
+self.validate_all(
+    "SELECT (SELECT SUM(t.x) FROM (SELECT 1)) FROM t",
+    read={"trino": "SELECT (SELECT SUM(t.x)) FROM t"},
+)
+self.validate_all(
+    "SELECT SUM(X) OVER (ORDER BY x)",
+    write={
+        "bigquery": "SELECT SUM(X) OVER (ORDER BY x) FROM (SELECT 1)",
+        "duckdb": "SELECT SUM(X) OVER (ORDER BY x)",
+        "mysql": "SELECT SUM(X) OVER (ORDER BY CASE WHEN x IS NULL THEN 1 ELSE 0 END, x)",
+    },
+)
+self.validate_all(
+    "SELECT SUM(X) OVER (ORDER BY x RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)",
+    write={
+        "bigquery": "SELECT SUM(X) OVER (ORDER BY x RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) FROM (SELECT 1)",
+        "duckdb": "SELECT SUM(X) OVER (ORDER BY x RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)",
+        "mysql": "SELECT SUM(X) OVER (ORDER BY x RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)",
+    },
+)
+self.validate_all(
+    "SELECT COUNT_IF(x)",
+    write={
+        "duckdb": "SELECT COUNT_IF(x)",
+        "bigquery": "SELECT COUNTIF(x) FROM (SELECT 1)",
+    },
+)
+# https://github.com/tobymao/sqlglot/issues/7438
+for dialect in (None, "sqlite", "postgres", "mysql", "duckdb", "bigquery"):
+    sql = "SELECT 1 WINDOW a AS (PARTITION BY x)"
+    expected = (
+        "SELECT 1 FROM (SELECT 1) WINDOW a AS (PARTITION BY x)"
+        if dialect == "bigquery"
+        else sql
+    )
+    self.assertEqual(parse_one(sql, dialect=dialect).sql(dialect=dialect), expected)
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -201,7 +603,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 2 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear, larger fix (80 lines). Good hard task.
+Claude recommends **keep**: Large, but every cast and error message is now shown.
 
 Decision: keep
 
@@ -224,7 +626,9 @@ self.validate_identity(
 Result:
 
 ```
-AssertionError: 'SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAS[38 chars]EEK)' != 'SELECT DATE_DIFF(CURRENT_TIMESTAMP(), TIMESTAMP_SECONDS(t), WEEK)'
+Got one of these, the test wants the other:
+  SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAST(TIMESTAMP_SECONDS(t) AS DATETIME), WEEK)
+  SELECT DATE_DIFF(CURRENT_TIMESTAMP(), TIMESTAMP_SECONDS(t), WEEK)
 ```
 
 Case: `[WEEK(MONDAY)]`
@@ -239,7 +643,9 @@ self.validate_identity(
 Result:
 
 ```
-AssertionError: 'SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAS[46 chars]AY))' != 'SELECT DATE_DIFF(CURRENT_TIMESTAMP(), TIMESTAMP_SECONDS(t), WEEK(MONDAY))'
+Got one of these, the test wants the other:
+  SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAST(TIMESTAMP_SECONDS(t) AS DATETIME), WEEK(MONDAY))
+  SELECT DATE_DIFF(CURRENT_TIMESTAMP(), TIMESTAMP_SECONDS(t), WEEK(MONDAY))
 ```
 
 Case: `[ISOWEEK]`
@@ -254,7 +660,129 @@ self.validate_identity(
 Result:
 
 ```
-AssertionError: 'SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAS[41 chars]EEK)' != 'SELECT DATE_DIFF(CURRENT_TIMESTAMP(), TIMESTAMP_SECONDS(t), ISOWEEK)'
+Got one of these, the test wants the other:
+  SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAST(TIMESTAMP_SECONDS(t) AS DATETIME), ISOWEEK)
+  SELECT DATE_DIFF(CURRENT_TIMESTAMP(), TIMESTAMP_SECONDS(t), ISOWEEK)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+# DATE_DIFF only takes DATE or DATETIME operands for units longer than DAY
+for unit in ("WEEK", "WEEK(MONDAY)", "ISOWEEK", "MONTH", "QUARTER", "YEAR", "ISOYEAR"):
+    with self.subTest(unit):
+        self.validate_identity(
+            f"SELECT DATE_DIFF(CURRENT_TIMESTAMP(), TIMESTAMP_SECONDS(t), {unit})",
+            f"SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAST(TIMESTAMP_SECONDS(t) AS DATETIME), {unit})",
+        )
+# Both operands are cast, as BigQuery rejects a DATETIME and TIMESTAMP pair
+self.validate_all(
+    "SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAST(t AS DATETIME), MONTH)",
+    read={"snowflake": "SELECT DATEDIFF(month, t, CURRENT_TIMESTAMP())"},
+)
+self.validate_all(
+    "SELECT DATE_DIFF(CAST(CAST(s AS TIMESTAMP) AS DATETIME), CAST(CAST(t AS TIMESTAMP) AS DATETIME), MONTH)",
+    read={
+        "snowflake": "SELECT DATEDIFF(month, CAST(t AS TIMESTAMP_LTZ), CAST(s AS TIMESTAMP_LTZ))"
+    },
+)
+self.validate_all(
+    "SELECT DATE_DIFF(CAST((TIMESTAMP(DATETIME(CAST((TIMESTAMP_TRUNC(CAST(t AS DATETIME), MONTH)) AS TIMESTAMP), 'America/Los_Angeles'))) AS DATETIME), CAST((TIMESTAMP(DATETIME(CAST(CURRENT_TIMESTAMP() AS TIMESTAMP), 'America/Los_Angeles'))) AS DATETIME), MONTH)",
+    read={
+        "trino": "SELECT DATE_DIFF('month', (NOW() AT TIME ZONE 'America/Los_Angeles'), ((DATE_TRUNC('MONTH', CAST(t AS TIMESTAMP))) AT TIME ZONE 'America/Los_Angeles'))",
+    },
+)
+# A DATE operand next to a TIMESTAMP is cast too, so both sides are DATETIME
+self.validate_all(
+    "SELECT DATE_DIFF(CAST(CURRENT_TIMESTAMP() AS DATETIME), CAST(CAST(t AS DATE) AS DATETIME), MONTH)",
+    read={"snowflake": "SELECT DATEDIFF(month, CAST(t AS DATE), CURRENT_TIMESTAMP())"},
+)
+# Without a TIMESTAMP operand, and for units up to DAY, DATE_DIFF is left as it is
+self.validate_identity("SELECT DATE_DIFF(dt.MonthStart, dt.CohortMonth, MONTH)")
+self.validate_identity("SELECT DATE_DIFF(CURRENT_DATE, dt.CohortMonth, MONTH)")
+self.validate_all(
+    "SELECT DATE_DIFF(CAST(s AS DATETIME), CAST(t AS DATETIME), MONTH)",
+    read={
+        "snowflake": "SELECT DATEDIFF(month, CAST(t AS TIMESTAMP_NTZ), CAST(s AS TIMESTAMP_NTZ))",
+        "trino": "SELECT DATE_DIFF('month', CAST(t AS TIMESTAMP), CAST(s AS TIMESTAMP))",
+        "tsql": "SELECT DATEDIFF(month, t, s)",
+    },
+)
+self.validate_identity("SELECT DATE_DIFF(DATETIME(CURRENT_TIMESTAMP()), DATE(t), MONTH)")
+self.validate_identity("SELECT DATE_DIFF(CURRENT_DATE, '2024-01-31', MONTH)")
+self.validate_identity("SELECT DATE_DIFF(CURRENT_TIMESTAMP(), CAST(t AS TIMESTAMP), DAY)")
+# A zoned value is read in UTC, and some dialects count whole weeks rather than Sundays
+for sql, read, error in (
+    (
+        "SELECT DATEDIFF(month, '2024-01-31 23:30:00-08:00'::TIMESTAMP_TZ, '2024-02-01 00:30:00-08:00'::TIMESTAMP_TZ)",
+        "snowflake",
+        "in UTC",
+    ),
+    (
+        "SELECT DATEDIFF(month, CAST(t AS TIMESTAMP_LTZ), CAST(s AS TIMESTAMP_LTZ))",
+        "snowflake",
+        "in UTC",
+    ),
+    (
+        "SELECT DATEDIFF(month, ('2024-01-31 23:30:00-08:00'::TIMESTAMP_TZ), ('2024-02-01 00:30:00-08:00'::TIMESTAMP_TZ))",
+        "snowflake",
+        "in UTC",
+    ),
+    (
+        "SELECT DATEDIFF(month, (CAST(t AS TIMESTAMP_LTZ)), (CAST(s AS TIMESTAMP_LTZ)))",
+        "snowflake",
+        "in UTC",
+    ),
+    ("SELECT DATE_DIFF('week', CAST(t AS DATE), CAST(s AS DATE))", "trino", "whole weeks"),
+):
+    with self.subTest(sql), self.assertRaisesRegex(UnsupportedError, error):
+        parse_one(sql, read=read).sql("bigquery", unsupported_level=ErrorLevel.RAISE)
+for unit in DATE_UNITS:
+    with self.subTest(f"Testing ADD_{unit}S"):
+        self.validate_all(
+            f"SELECT ADD_{unit}S(DATE '2000-02-28', 1)",
+            write={
+                "exasol": f"SELECT ADD_{unit}S(CAST('2000-02-28' AS DATE), 1)",
+                "bigquery": f"SELECT DATE_ADD(CAST('2000-02-28' AS DATE), INTERVAL 1 {unit})",
+                "duckdb": f"SELECT CAST('2000-02-28' AS DATE) + INTERVAL 1 {unit}",
+                "presto": f"SELECT DATE_ADD('{unit}', 1, CAST('2000-02-28' AS DATE))",
+                "redshift": f"SELECT DATEADD({unit}, 1, CAST('2000-02-28' AS DATE))",
+                "snowflake": f"SELECT DATEADD({unit}, 1, CAST('2000-02-28' AS DATE))",
+                "tsql": f"SELECT DATEADD({unit}, 1, CAST('2000-02-28' AS DATE))",
+            },
+        )
+
+        self.validate_all(
+            f"SELECT ADD_{unit}S('2000-02-28', -'1')",
+            read={
+                "sqlite": f"SELECT DATE_SUB('2000-02-28', INTERVAL 1 {unit})",
+                "bigquery": f"SELECT DATE_SUB('2000-02-28', INTERVAL 1 {unit})",
+                "presto": f"SELECT DATE_SUB('2000-02-28', INTERVAL 1 {unit})",
+                "redshift": f"SELECT DATE_SUB('2000-02-28', INTERVAL 1 {unit})",
+                "snowflake": f"SELECT DATE_SUB('2000-02-28', INTERVAL 1 {unit})",
+                "tsql": f"SELECT DATE_SUB('2000-02-28', INTERVAL 1 {unit})",
+            },
+        )
+
+    with self.subTest(f"Testing {unit}S_BETWEEN"):
+        # BigQuery diffs a TIMESTAMP as a DATETIME for units longer than DAY
+        now = (
+            "CAST(CURRENT_TIMESTAMP() AS DATETIME)"
+            if unit in ("WEEK", "MONTH", "YEAR")
+            else "CURRENT_TIMESTAMP()"
+        )
+        self.validate_all(
+            f"SELECT {unit}S_BETWEEN(TIMESTAMP '2000-02-28 00:00:00', CURRENT_TIMESTAMP)",
+            write={
+                "exasol": f"SELECT {unit}S_BETWEEN(CAST('2000-02-28 00:00:00' AS TIMESTAMP), CURRENT_TIMESTAMP())",
+                "bigquery": f"SELECT DATE_DIFF(CAST('2000-02-28 00:00:00' AS DATETIME), {now}, {unit})",
+                "duckdb": f"SELECT DATE_DIFF('{unit}', CURRENT_TIMESTAMP, CAST('2000-02-28 00:00:00' AS TIMESTAMP))",
+                "presto": f"SELECT DATE_DIFF('{unit}', CURRENT_TIMESTAMP, CAST('2000-02-28 00:00:00' AS TIMESTAMP))",
+                "redshift": f"SELECT DATEDIFF({unit}, GETDATE(), CAST('2000-02-28 00:00:00' AS TIMESTAMP))",
+                "snowflake": f"SELECT DATEDIFF({unit}, CURRENT_TIMESTAMP(), CAST('2000-02-28 00:00:00' AS TIMESTAMP))",
+                "tsql": f"SELECT DATEDIFF({unit}, GETDATE(), CAST('2000-02-28 00:00:00' AS DATETIME2))",
+            },
+        )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -267,7 +795,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear: wrong output and a parse error, both easy to reproduce.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -287,7 +815,8 @@ self.assertEqual(exp.replace_placeholders(expression, n=2).sql("duckdb"), expect
 Result:
 
 ```
-AssertionError: 'SELECT [2][3] FROM t' != 'SELECT [2][:n] FROM t'
+Now:      SELECT [2][3] FROM t
+Expected: SELECT [2][:n] FROM t
 ```
 
 Case: `(sql='SELECT [arr[:n], [:n]] FROM t')`
@@ -299,7 +828,8 @@ self.assertEqual(exp.replace_placeholders(expression, n=2).sql("duckdb"), expect
 Result:
 
 ```
-AssertionError: 'SELECT [arr[3], [2]] FROM t' != 'SELECT [arr[:n], [2]] FROM t'
+Now:      SELECT [arr[3], [2]] FROM t
+Expected: SELECT [arr[:n], [2]] FROM t
 ```
 
 Case: `(sql='SELECT arr[:LENGTH([:n])] FROM t')`
@@ -315,6 +845,57 @@ sqlglot.errors.ParseError: Expected ]. Line 1, Col: 19.
 SELECT arr[:LENGTH([:n])] FROM t
 ```
 
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+for sql, expected in (
+    ("SELECT [:n]", "SELECT [2]"),
+    ("SELECT [1, :n]", "SELECT [1, 2]"),
+    ("SELECT ARRAY[:n]", "SELECT [2]"),
+    ("SELECT ARRAY[1, :n]", "SELECT [1, 2]"),
+    ("SELECT [[1, :n], [:n]]", "SELECT [[1, 2], [2]]"),
+    ("SELECT [:n][:n] FROM t", "SELECT [2][:n] FROM t"),
+    ("SELECT [arr[:n], [:n]] FROM t", "SELECT [arr[:n], [2]] FROM t"),
+    ("SELECT arr[:LENGTH([:n])] FROM t", "SELECT arr[:LENGTH([2])] FROM t"),
+):
+    with self.subTest(sql=sql):
+        expression = self.parse_one(sql)
+        self.assertEqual(exp.replace_placeholders(expression, n=2).sql("duckdb"), expected)
+expression = self.parse_one("SELECT * FROM READ_PARQUET([:path])")
+self.assertEqual(
+    exp.replace_placeholders(expression, path="f.parquet").sql("duckdb"),
+    "SELECT * FROM READ_PARQUET(['f.parquet'])",
+)
+for sql in (
+    "SELECT arr[:n] FROM t",
+    "SELECT arr[:n - 1] FROM t",
+    'SELECT arr[:"n"] FROM t',
+    "SELECT arr[:t.n] FROM t",
+    "SELECT arr[:n:2] FROM t",
+    "SELECT arr[$n], arr[:$n] FROM t",
+    "SELECT arr[$1], arr[:$1] FROM t",
+    "SELECT arr[?], arr[:?] FROM t",
+):
+    with self.subTest(sql=sql):
+        self.validate_identity(sql)
+self.validate_identity(
+    "SELECT arr[:len(arr) - 1] FROM t",
+    "SELECT arr[:LENGTH(arr) - 1] FROM t",
+)
+self.validate_identity(
+    "SELECT list_transform(arr, lambda v, i: arr[:i]) FROM t",
+    "SELECT LIST_TRANSFORM(arr, LAMBDA v, i : arr[:i]) FROM t",
+)
+expression = self.validate_identity(
+    "SELECT COALESCE(:n, 0), arr[:n] FROM t",
+    "SELECT COALESCE($n, 0), arr[:n] FROM t",
+)
+self.assertEqual(
+    exp.replace_placeholders(expression, n=2).sql("duckdb"),
+    "SELECT COALESCE(2, 0), arr[:n] FROM t",
+)
+```
+
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
 
@@ -325,7 +906,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear: missing parentheses around DIV operands in DuckDB and Snowflake.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -341,7 +922,9 @@ Case: `[SELECT DIV(7 - 1, 2) -> duckdb] (source='DIV(7 - 1, 2)')`
 Result:
 
 ```
-AssertionError: 'SELECT 7 - 1 // 2' != 'SELECT (7 - 1) // 2'
+Got one of these, the test wants the other:
+  SELECT 7 - 1 // 2
+  SELECT (7 - 1) // 2
 ```
 
 Case: `[SELECT DIV(7 - 1, 2) -> snowflake] (source='DIV(7 - 1, 2)')`
@@ -349,7 +932,9 @@ Case: `[SELECT DIV(7 - 1, 2) -> snowflake] (source='DIV(7 - 1, 2)')`
 Result:
 
 ```
-AssertionError: 'SELECT CAST(TRUNC(7 - 1 / 2) AS BIGINT)' != 'SELECT CAST(TRUNC((7 - 1) / 2) AS BIGINT)'
+Got one of these, the test wants the other:
+  SELECT CAST(TRUNC(7 - 1 / 2) AS BIGINT)
+  SELECT CAST(TRUNC((7 - 1) / 2) AS BIGINT)
 ```
 
 Case: `[SELECT DIV(a, b + 1) -> duckdb] (source='DIV(a, b + 1)')`
@@ -357,7 +942,30 @@ Case: `[SELECT DIV(a, b + 1) -> duckdb] (source='DIV(a, b + 1)')`
 Result:
 
 ```
-AssertionError: 'SELECT a // b + 1' != 'SELECT a // (b + 1)'
+Got one of these, the test wants the other:
+  SELECT a // b + 1
+  SELECT a // (b + 1)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_identity("SELECT DIV((7 - 1) /* keep */, 2)")
+for source, duckdb, snowflake in (
+    ("DIV(7 - 1, 2)", "(7 - 1) // 2", "CAST(TRUNC((7 - 1) / 2) AS BIGINT)"),
+    ("DIV(a, b + 1)", "a // (b + 1)", "CAST(TRUNC(a / (b + 1)) AS BIGINT)"),
+    ("12 * DIV(5, 2)", "12 * (5 // 2)", "12 * CAST(TRUNC(5 / 2) AS BIGINT)"),
+    ("10 / DIV(4, 2)", "10 / (4 // 2)", "10 / CAST(TRUNC(4 / 2) AS BIGINT)"),
+):
+    with self.subTest(source=source):
+        self.validate_all(
+            f"SELECT {source}",
+            write={
+                "bigquery": f"SELECT {source}",
+                "duckdb": f"SELECT {duckdb}",
+                "snowflake": f"SELECT {snowflake}",
+            },
+        )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -370,7 +978,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 4 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear, with examples for DuckDB and Postgres.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -388,7 +996,9 @@ self.validate_identity("SELECT a -> 'it''s' FROM t", """SELECT a -> '$."it''s"' 
 Result:
 
 ```
-AssertionError: 'SELECT a -> \'$."it\'\'s"\' FROM t' != "SELECT a -> 'it''s' FROM t"
+Got one of these, the test wants the other:
+  SELECT a -> '$."it''s"' FROM t
+  SELECT a -> 'it''s' FROM t
 ```
 
 Case: `[SELECT j -> 'a.b' FROM t -> duckdb] (key='a.b', template="j -> '{key}'")`
@@ -396,7 +1006,9 @@ Case: `[SELECT j -> 'a.b' FROM t -> duckdb] (key='a.b', template="j -> '{key}'")
 Result:
 
 ```
-AssertionError: "SELECT j -> '$.a.b' FROM t" != 'SELECT j -> \'$."a.b"\' FROM t'
+Got one of these, the test wants the other:
+  SELECT j -> '$.a.b' FROM t
+  SELECT j -> '$."a.b"' FROM t
 ```
 
 Case: `[SELECT j -> 'a.b' FROM t -> postgres] (key='a.b', template="j -> '{key}'")`
@@ -404,7 +1016,67 @@ Case: `[SELECT j -> 'a.b' FROM t -> postgres] (key='a.b', template="j -> '{key}'
 Result:
 
 ```
-AssertionError: "SELECT JSON_EXTRACT_PATH(j, 'a', 'b') FROM t" != "SELECT JSON_EXTRACT_PATH(j, 'a.b') FROM t"
+Got one of these, the test wants the other:
+  SELECT JSON_EXTRACT_PATH(j, 'a', 'b') FROM t
+  SELECT JSON_EXTRACT_PATH(j, 'a.b') FROM t
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_identity("SELECT a -> 'it''s' FROM t", """SELECT a -> '$."it''s"' FROM t""")
+self.validate_identity("SELECT a ->> 'it''s' FROM t", """SELECT a ->> '$."it''s"' FROM t""")
+for key, path in (
+    ("a.b", '$."a.b"'),
+    ("[0]", '$."[0]"'),
+    ("a[0]", '$."a[0]"'),
+    ("a[#-1]", '$."a[#-1]"'),
+    (".a", '$.".a"'),
+    ('"a.b"', r'$."\"a.b\""'),
+    ("*", '$."*"'),
+):
+    for template, operator in (
+        ("j -> '{key}'", "->"),
+        ("j ->> '{key}'", "->>"),
+        ("JSON_EXTRACT(j, '{key}')", "->"),
+        ("JSON_EXTRACT_PATH(j, '{key}')", "->"),
+        ("JSON_EXTRACT_STRING(j, '{key}')", "->>"),
+        ("JSON_EXTRACT_PATH_TEXT(j, '{key}')", "->>"),
+    ):
+        with self.subTest(key=key, template=template):
+            postgres_func = (
+                "JSON_EXTRACT_PATH_TEXT" if operator == "->>" else "JSON_EXTRACT_PATH"
+            )
+            self.validate_all(
+                f"SELECT {template.format(key=key)} FROM t",
+                write={
+                    "duckdb": f"SELECT j {operator} '{path}' FROM t",
+                    "postgres": f"SELECT {postgres_func}(j, '{key}') FROM t",
+                },
+            )
+
+    self.validate_identity(
+        f"SELECT JSON_KEYS(j, '{key}') FROM t",
+        f"SELECT JSON_KEYS(j, '{path}') FROM t",
+    )
+for path in ("$.a.b", "$[0]", "/a.b", "/a/b", "$[#-1]", ""):
+    self.validate_identity(
+        f"SELECT j ->> '{path}' FROM t",
+        f"SELECT j ->> '{path or '$'}' FROM t",
+    )
+for key in ("0", "-1", "01", "+0", " 0 "):
+    for operator in ("->", "->>"):
+        sql = f"SELECT j {operator} '{key}' FROM t"
+        self.validate_all(sql, write={"duckdb": sql, "postgres": sql})
+for operator in ("->", "->>"):
+    self.validate_all(
+        f"SELECT j {operator} '$.*' FROM t",
+        read={"duckdb, version=2.0.0": f"SELECT j {operator} '*' FROM t"},
+    )
+    self.validate_all(
+        f"SELECT j {operator} '$.\"*\"' FROM t",
+        read={"duckdb, version=2.0.1": f"SELECT j {operator} '*' FROM t"},
+    )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -417,7 +1089,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: New-feature task with 3 clear checks. Good medium task.
+Claude recommends **keep**: The inputs list the checks use is now included, which both reviewers asked for.
 
 Decision: keep
 
@@ -466,6 +1138,86 @@ Result:
 AssertionError: "Argument 'return_status'" does not match "Unsupported Execute syntax"
 ```
 
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+statement = self.validate_identity("EXECUTE prepared_query").assert_is(exp.Execute)
+self.assertEqual(statement.this, exp.to_identifier("prepared_query"))
+self.assertEqual(statement.name, "prepared_query")
+self.assertEqual(statement.expressions, [])
+self.validate_all(
+    "EXECUTE prepared_query USING 1, 'a'",
+    write={
+        "presto": "EXECUTE prepared_query USING 1, 'a'",
+        "trino": "EXECUTE prepared_query USING 1, 'a'",
+    },
+)
+statement = self.validate_identity("EXECUTE _trino_go USING '', '', 101").assert_is(
+    exp.Execute
+)
+self.assertEqual(
+    statement.expressions,
+    [exp.Literal.string(""), exp.Literal.string(""), exp.Literal.number(101)],
+)
+for sql, name in (
+    ('EXECUTE "my stmt" USING 1', "my stmt"),
+    ('EXECUTE " p " USING 1', " p "),
+    ('EXECUTE "a""b" USING 1', 'a"b'),
+    ('EXECUTE "IMMEDIATE" USING 1', "IMMEDIATE"),
+    ("EXECUTE immediate USING 1", "immediate"),
+    ("EXECUTE immediate", "immediate"),
+):
+    with self.subTest(sql=sql):
+        statement = self.validate_identity(sql).assert_is(exp.Execute)
+        self.assertEqual(statement.name, name)
+statement = self.validate_identity(
+    "EXECUTE p USING 1 + 2, 'O''Brien', CAST(NULL AS VARCHAR)"
+)
+self.assertEqual(
+    statement.expressions,
+    [
+        self.parse_one("1 + 2"),
+        exp.Literal.string("O'Brien"),
+        exp.cast(exp.Null(), "VARCHAR"),
+    ],
+)
+for sql in (
+    "EXECUTE",
+    "EXECUTE 123",
+    "EXECUTE 'p'",
+    "EXECUTE p USING",
+    "EXECUTE p USING , 1",
+    "EXECUTE p USING 1,",
+    "EXECUTE p USING 1,, 2",
+    "EXECUTE p USING 1 AS x",
+    "EXECUTE p USING 1 x",
+    "EXECUTE p USING 1 FROM t",
+    "EXECUTE p USING 1 LIMIT 1",
+    "EXECUTE p FOO BAR",
+):
+    with self.subTest(sql=sql), self.assertRaises(ParseError):
+        self.parse_one(sql)
+statements = [
+    "EXECUTE stmt USING 7 /* job; 42 */",
+    "EXECUTE stmt USING 8 -- job\n",
+    "SELECT 1",
+    "EXECUTE stmt USING\n/* before */ 9 -- done",
+]
+generated = transpile(";\n".join(statements), read="trino", write="trino")
+self.assertEqual(
+    generated,
+    [
+        "EXECUTE stmt USING 7 /* job; 42 */",
+        "EXECUTE stmt USING 8 /* job */",
+        "SELECT 1",
+        "EXECUTE stmt USING 9 /* before */ /* done */",
+    ],
+)
+statement = parse_one("EXECUTE @status = prepared_query", dialect="tsql")
+with self.assertRaisesRegex(UnsupportedError, "Argument 'return_status'"):
+    statement.sql("trino", unsupported_level=ErrorLevel.RAISE)
+```
+
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
 
@@ -476,7 +1228,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Prompt rewritten: the example hid which function is called, so Claude wrote it in.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -485,18 +1237,67 @@ Decision: keep
 
 Type: bug report. Area: expressions.
 
-`exp.Literal.number(value)` loses digits for negative decimals when the decimal context precision is low:
+These checks fail on the current code:
+
+Case: `(precision=3, value='-1.123456789012345678901234567890')`
 
 ```python
-from decimal import Decimal, localcontext
-with localcontext() as ctx:
-    ctx.prec = 3
-    exp.Literal.number("-1.123456789012345678901234567890")
+self.assertEqual(literal, parse_one(number))
 ```
 
-This gives `Neg(this=Literal(this=1.12))` instead of the full `1.123456789012345678901234567890`.
-The same happens for a `Decimal` value and for `"-1.123456789012345678901234567890E+100"`.
-The result should equal `parse_one(number)` and generate back to the same text.
+Result:
+
+```
+AssertionError: Neg(
+this=Literal(this=1.12, is_string=False)) != Neg(
+this=Literal(this=1.123456789012345678901234567890, is_string=False))
+```
+
+Case: `(precision=3, value=Decimal('-1.123456789012345678901234567890'))`
+
+```python
+self.assertEqual(literal, parse_one(number))
+```
+
+Result:
+
+```
+AssertionError: Neg(
+this=Literal(this=1.12, is_string=False)) != Neg(
+this=Literal(this=1.123456789012345678901234567890, is_string=False))
+```
+
+Case: `(precision=3, value='-1.123456789012345678901234567890E+100')`
+
+```python
+self.assertEqual(literal, parse_one(number))
+```
+
+Result:
+
+```
+AssertionError: Neg(
+[13 chars]l(this=1.12E+100, is_string=False)) != Neg(
+[13 chars]l(this=1.123456789012345678901234567890E+100, is_string=False))
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+for precision in (3, 28):
+    with localcontext() as ctx:
+        ctx.prec = precision
+        for number in (
+            "1.123456789012345678901234567890",
+            "-1.123456789012345678901234567890",
+            "-1.123456789012345678901234567890E+100",
+        ):
+            for value in (number, Decimal(number)):
+                with self.subTest(precision=precision, value=value):
+                    literal = exp.Literal.number(value)
+                    self.assertEqual(literal, parse_one(number))
+                    self.assertEqual(literal.sql(), number)
+```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -508,23 +1309,98 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Prompt rewritten: the example spelled out the exact fix, so Claude described the behaviour in words instead.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
 ~~~~text
-# DIV0NULL returns NULL for a NULL dividend
+# DIV0NULL returns NULL for NULL dividend
 
 Type: bug report. Area: snowflake.
 
-In Snowflake, `DIV0NULL(foo, bar)` returns 0 when the divisor is 0 or NULL, but it should return NULL when the dividend `foo` is NULL.
-sqlglot ignores this case. Parsing `DIV0NULL(foo, bar)` and generating it for Snowflake gives:
+These checks fail on the current code:
+
+Case: `[DIV0NULL(foo, bar) -> snowflake]`
+
+Result:
 
 ```
-IFF(bar = 0 OR bar IS NULL, 0, foo / bar)
+Now:      IFF(bar = 0 OR bar IS NULL, 0, foo / bar)
+Expected: IFF(bar = 0 OR bar IS NULL, IFF(foo IS NULL, NULL, 0), foo / bar)
 ```
 
-which returns 0 instead of NULL when `foo` is NULL. The same is wrong for SQLite and Presto output.
+Case: `[DIV0NULL(foo, bar) -> sqlite]`
+
+Result:
+
+```
+Now:      IIF(bar = 0 OR bar IS NULL, 0, CAST(foo AS REAL) / bar)
+Expected: IIF(bar = 0 OR bar IS NULL, IIF(foo IS NULL, NULL, 0), CAST(foo AS REAL) / bar)
+```
+
+Case: `[DIV0NULL(foo, bar) -> presto]`
+
+Result:
+
+```
+Now:      IF(bar = 0 OR bar IS NULL, 0, CAST(foo AS DOUBLE) / bar)
+Expected: IF(bar = 0 OR bar IS NULL, IF(foo IS NULL, NULL, 0), CAST(foo AS DOUBLE) / bar)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_all(
+    "DIV0NULL(foo, bar)",
+    write={
+        "snowflake": "IFF(bar = 0 OR bar IS NULL, IFF(foo IS NULL, NULL, 0), foo / bar)",
+        "sqlite": "IIF(bar = 0 OR bar IS NULL, IIF(foo IS NULL, NULL, 0), CAST(foo AS REAL) / bar)",
+        "presto": "IF(bar = 0 OR bar IS NULL, IF(foo IS NULL, NULL, 0), CAST(foo AS DOUBLE) / bar)",
+        "spark": "IF(bar = 0 OR bar IS NULL, IF(foo IS NULL, NULL, 0), foo / bar)",
+        "hive": "IF(bar = 0 OR bar IS NULL, IF(foo IS NULL, NULL, 0), foo / bar)",
+        "duckdb": (
+            "CASE WHEN bar = 0 OR bar IS NULL THEN CASE WHEN foo IS NULL THEN NULL ELSE 0 END "
+            "ELSE foo / bar END"
+        ),
+    },
+)
+self.validate_all(
+    "DIV0NULL(a - b, c - d)",
+    write={
+        "snowflake": (
+            "IFF((c - d) = 0 OR (c - d) IS NULL, IFF((a - b) IS NULL, NULL, 0), (a - b) / (c - d))"
+        ),
+        "sqlite": (
+            "IIF((c - d) = 0 OR (c - d) IS NULL, IIF((a - b) IS NULL, NULL, 0), "
+            "CAST((a - b) AS REAL) / (c - d))"
+        ),
+        "presto": (
+            "IF((c - d) = 0 OR (c - d) IS NULL, IF((a - b) IS NULL, NULL, 0), "
+            "CAST((a - b) AS DOUBLE) / (c - d))"
+        ),
+        "spark": (
+            "IF((c - d) = 0 OR (c - d) IS NULL, IF((a - b) IS NULL, NULL, 0), (a - b) / (c - d))"
+        ),
+        "hive": (
+            "IF((c - d) = 0 OR (c - d) IS NULL, IF((a - b) IS NULL, NULL, 0), (a - b) / (c - d))"
+        ),
+        "duckdb": (
+            "CASE WHEN (c - d) = 0 OR (c - d) IS NULL "
+            "THEN CASE WHEN (a - b) IS NULL THEN NULL ELSE 0 END ELSE (a - b) / (c - d) END"
+        ),
+    },
+)
+dividend = "CAST(NULL AS DECIMAL(10, 2))"
+for divisor in ("0", "CAST(NULL AS DECIMAL(8, 3))", "2"):
+    with self.subTest(divisor=divisor):
+        self.validate_transpile(
+            f"SELECT DIV0NULL({dividend}, {divisor})",
+            f"SELECT CASE WHEN {divisor} = 0 OR {divisor} IS NULL "
+            f"THEN CASE WHEN {dividend} IS NULL THEN NULL ELSE 0 END "
+            f"ELSE {dividend} / {divisor} END",
+            write_dialect="duckdb",
+        )
+```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -536,7 +1412,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear: the result type should be TIMESTAMP, not DATE.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -556,7 +1432,8 @@ self.assertEqual(simplified.sql(dialect), expected)
 Result:
 
 ```
-AssertionError: "CAST('2024-01-31 12:00:00' AS DATE)" != "CAST('2024-01-31 12:00:00' AS TIMESTAMP)"
+Now:      CAST('2024-01-31 12:00:00' AS DATE)
+Expected: CAST('2024-01-31 12:00:00' AS TIMESTAMP)
 ```
 
 Case: `(dialect='duckdb', sql="INTERVAL 1 MINUTE + DATE '2024-01-31'")`
@@ -568,7 +1445,8 @@ self.assertEqual(simplified.sql(dialect), expected)
 Result:
 
 ```
-AssertionError: "CAST('2024-01-31 00:01:00' AS DATE)" != "CAST('2024-01-31 00:01:00' AS TIMESTAMP)"
+Now:      CAST('2024-01-31 00:01:00' AS DATE)
+Expected: CAST('2024-01-31 00:01:00' AS TIMESTAMP)
 ```
 
 Case: `(dialect='duckdb', sql="DATE '2024-01-31' - INTERVAL 24 HOUR")`
@@ -580,7 +1458,53 @@ self.assertEqual(simplified.sql(dialect), expected)
 Result:
 
 ```
-AssertionError: "CAST('2024-01-30' AS DATE)" != "CAST('2024-01-30' AS TIMESTAMP)"
+Now:      CAST('2024-01-30' AS DATE)
+Expected: CAST('2024-01-30' AS TIMESTAMP)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+for dialect, sql, expected in (
+    (
+        "duckdb",
+        "DATE '2024-01-31' + INTERVAL 12 HOUR",
+        "CAST('2024-01-31 12:00:00' AS TIMESTAMP)",
+    ),
+    (
+        "duckdb",
+        "INTERVAL 1 MINUTE + DATE '2024-01-31'",
+        "CAST('2024-01-31 00:01:00' AS TIMESTAMP)",
+    ),
+    ("duckdb", "DATE '2024-01-31' - INTERVAL 24 HOUR", "CAST('2024-01-30' AS TIMESTAMP)"),
+    (
+        "mysql",
+        "DATE_SUB(DATE '2024-01-31', INTERVAL 1 SECOND)",
+        "CAST('2024-01-30 23:59:59' AS DATETIME)",
+    ),
+    (
+        "mysql",
+        "DATE_ADD(DATE '2024-01-31', INTERVAL 1 MICROSECOND)",
+        "DATE_ADD(CAST('2024-01-31' AS DATE), INTERVAL '1' MICROSECOND)",
+    ),
+    (
+        "snowflake",
+        "DATEADD(HOUR, 12, TO_DATE('2024-01-31'))",
+        "CAST('2024-01-31 12:00:00' AS TIMESTAMPNTZ)",
+    ),
+):
+    with self.subTest(dialect=dialect, sql=sql):
+        simplified = optimizer.simplify.simplify(
+            parse_one(sql, read=dialect), dialect=dialect
+        )
+        self.assertEqual(simplified.sql(dialect), expected)
+sql = (
+    "SELECT ts FROM (VALUES (TIMESTAMP '2024-01-31 06:00:00'), "
+    "(TIMESTAMP '2024-01-31 18:00:00')) AS t(ts) "
+    "WHERE ts < DATE '2024-01-31' + INTERVAL 12 HOUR"
+)
+optimized = optimizer.optimize(sql, dialect="duckdb").sql("duckdb")
+self.assertEqual(self.conn.execute(optimized).fetchall(), self.conn.execute(sql).fetchall())
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -593,7 +1517,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear, with three different interval strings.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -609,7 +1533,9 @@ Case: `[SELECT DATE '2024-01-10' + INTERVAL '- 1 day' -> mysql] (literal='- 1 da
 Result:
 
 ```
-AssertionError: "SELECT CAST('2024-01-10' AS DATE) + INTERVAL '1' DAY" != "SELECT CAST('2024-01-10' AS DATE) + INTERVAL '-1' DAY"
+Got one of these, the test wants the other:
+  SELECT CAST('2024-01-10' AS DATE) + INTERVAL '1' DAY
+  SELECT CAST('2024-01-10' AS DATE) + INTERVAL '-1' DAY
 ```
 
 Case: `[SELECT DATE '2024-01-10' + INTERVAL 'P1M' AS delta -> mysql] (literal='P1M')`
@@ -617,7 +1543,9 @@ Case: `[SELECT DATE '2024-01-10' + INTERVAL 'P1M' AS delta -> mysql] (literal='P
 Result:
 
 ```
-AssertionError: "SELECT CAST('2024-01-10' AS DATE) + INTERVAL '1' MINUTE AS delta" != "SELECT CAST('2024-01-10' AS DATE) + INTERVAL '1' MONTH AS delta"
+Got one of these, the test wants the other:
+  SELECT CAST('2024-01-10' AS DATE) + INTERVAL '1' MINUTE AS delta
+  SELECT CAST('2024-01-10' AS DATE) + INTERVAL '1' MONTH AS delta
 ```
 
 ```python
@@ -627,7 +1555,45 @@ self.validate_identity("SELECT INTERVAL 'PT1.S'", "SELECT INTERVAL '1 SECOND'")
 Result:
 
 ```
-AssertionError: "SELECT INTERVAL '1 SECOND'" != "SELECT INTERVAL 'PT1.S'"
+Got one of these, the test wants the other:
+  SELECT INTERVAL '1 SECOND'
+  SELECT INTERVAL 'PT1.S'
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+for literal, value in (("@ 1 day", "1"), ("+ 1 day", "1"), ("- 1 day", "-1")):
+    with self.subTest(literal=literal):
+        self.validate_all(
+            f"SELECT DATE '2024-01-10' + INTERVAL '{literal}'",
+            write={"mysql": f"SELECT CAST('2024-01-10' AS DATE) + INTERVAL '{value}' DAY"},
+        )
+for literal, unit in (
+    ("P1Y", "YEAR"),
+    ("P1M", "MONTH"),
+    ("P1W", "WEEK"),
+    ("P1D", "DAY"),
+    ("PT1H", "HOUR"),
+    ("PT1M", "MINUTE"),
+    ("PT1S", "SECOND"),
+):
+    with self.subTest(literal=literal):
+        self.validate_all(
+            f"SELECT DATE '2024-01-10' + INTERVAL '{literal}' AS delta",
+            write={
+                "mysql": f"SELECT CAST('2024-01-10' AS DATE) + INTERVAL '1' {unit} AS delta"
+            },
+        )
+self.validate_identity("SELECT INTERVAL 'PT1.S'", "SELECT INTERVAL '1 SECOND'")
+self.validate_identity("SELECT INTERVAL 'PT-.5S'", "SELECT INTERVAL '-0.5 SECOND'")
+self.validate_identity("SELECT INTERVAL 'PT1.S' DAY TO HOUR")
+for dialect in ("duckdb", "postgres"):
+    with self.subTest(dialect=dialect):
+        self.assertEqual(
+            parse_one("SELECT INTERVAL '1 day ago' delta", read=dialect).sql(dialect),
+            "SELECT INTERVAL '1 day ago' AS delta",
+        )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -640,7 +1606,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 2 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear, larger fix (84 lines). Some outputs are shortened by the test runner, but each case is still readable.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -658,7 +1624,9 @@ self.validate_identity(f"ARG_{name}_NULL(DISTINCT v, ts)")
 Result:
 
 ```
-AssertionError: 'ARG_[13 chars]INCT v, ts)' != 'ARG_[13 chars]INCT CASE WHEN v IS NULL THEN NULL WHEN ts IS [28 chars]END)'
+Got one of these, the test wants the other:
+  ARG_MIN_NULL(DISTINCT v, ts)
+  ARG_MIN_NULL(DISTINCT CASE WHEN v IS NULL THEN NULL WHEN ts IS NULL THEN NULL ELSE (v, ts) END)
 ```
 
 Case: `[duckdb -> SELECT MAX_BY(v, ts), MIN_BY(v, -ts) FROM (SELECT NULL AS v, 2 AS ts UNION ALL SELECT 'old', 1) AS t]`
@@ -666,7 +1634,9 @@ Case: `[duckdb -> SELECT MAX_BY(v, ts), MIN_BY(v, -ts) FROM (SELECT NULL AS v, 2
 Result:
 
 ```
-AssertionError: "SELECT ARG_MAX_NULL(v, ts), ARG_MIN_NULL(v, -ts)[60 chars]AS t" != "SELECT MAX_BY(v, ts), MIN_BY(v, -ts) FROM (SELEC[48 chars]AS t"
+Got one of these, the test wants the other:
+  SELECT ARG_MAX_NULL(v, ts), ARG_MIN_NULL(v, -ts) FROM (SELECT NULL AS v, 2 AS ts UNION ALL SELECT 'old', 1) AS t
+  SELECT MAX_BY(v, ts), MIN_BY(v, -ts) FROM (SELECT NULL AS v, 2 AS ts UNION ALL SELECT 'old', 1) AS t
 ```
 
 Case: `[SELECT MAX_BY(v, ts), MIN_BY(v, -ts) FROM (SELECT NULL AS v, 2 AS ts UNION ALL SELECT 'old', 1) AS t -> duckdb]`
@@ -674,7 +1644,33 @@ Case: `[SELECT MAX_BY(v, ts), MIN_BY(v, -ts) FROM (SELECT NULL AS v, 2 AS ts UNI
 Result:
 
 ```
-AssertionError: "SELECT ARG_MAX(v, ts), ARG_MIN(v, -ts) FROM (SELECT NUL[43 chars]AS t" != "SELECT ARG_MAX_NULL(v, ts), ARG_MIN_NULL(v, -ts) FROM ([53 chars]AS t"
+Got one of these, the test wants the other:
+  SELECT ARG_MAX(v, ts), ARG_MIN(v, -ts) FROM (SELECT NULL AS v, 2 AS ts UNION ALL SELECT 'old', 1) AS t
+  SELECT ARG_MAX_NULL(v, ts), ARG_MIN_NULL(v, -ts) FROM (SELECT NULL AS v, 2 AS ts UNION ALL SELECT 'old', 1) AS t
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+for name in ("MIN", "MAX"):
+    self.validate_identity(f"ARG_{name}_NULL(DISTINCT v, ts)")
+    self.validate_identity(f"{name}_BY(v, ts)", f"ARG_{name}(v, ts)")
+rows = " FROM (SELECT NULL AS v, 2 AS ts UNION ALL SELECT 'old', 1) AS t"
+scalar = "SELECT MAX_BY(v, ts), MIN_BY(v, -ts)" + rows
+duckdb_scalar = "SELECT ARG_MAX_NULL(v, ts), ARG_MIN_NULL(v, -ts)" + rows
+self.validate_all(
+    scalar,
+    read={"duckdb": duckdb_scalar},
+    write={"snowflake": scalar, "duckdb": duckdb_scalar},
+)
+for over in ("", " OVER ()"):
+    self.validate_all(
+        f"SELECT MAX_BY(v, ts, 2){over}, MIN_BY(DISTINCT v, -ts, 2){over}" + rows,
+        write={
+            "duckdb": f"SELECT FLATTEN(ARG_MAX([v], ts, 2){over}), "
+            f"FLATTEN(ARG_MIN(DISTINCT [v], -ts, 2){over})" + rows,
+        },
+    )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -687,7 +1683,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 2 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear and small (4 lines).
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -703,7 +1699,9 @@ Case: `[DATE_DIFF(DAY, a, b) -> presto]`
 Result:
 
 ```
-AssertionError: "DATE_DIFF('DAY', a, b)" != "DATE_DIFF('DAY', DATE_TRUNC('DAY', a), DATE_TRUNC('DAY', b))"
+Got one of these, the test wants the other:
+  DATE_DIFF('DAY', a, b)
+  DATE_DIFF('DAY', DATE_TRUNC('DAY', a), DATE_TRUNC('DAY', b))
 ```
 
 Case: `[SELECT dateDiff(m, CAST('2021-12-29' AS DATE), CAST('2022-01-01' AS DATE)) -> doris]`
@@ -711,7 +1709,9 @@ Case: `[SELECT dateDiff(m, CAST('2021-12-29' AS DATE), CAST('2022-01-01' AS DATE
 Result:
 
 ```
-AssertionError: "SELE[19 chars]NTH, CAST('2021-12-29' AS DATE), CAST('2022-01-01' AS DATE))" != "SELE[19 chars]NTH, DATE_TRUNC(CAST('2021-12-29' AS DATE), 'M[52 chars]H'))"
+Got one of these, the test wants the other:
+  SELECT TIMESTAMPDIFF(MONTH, CAST('2021-12-29' AS DATE), CAST('2022-01-01' AS DATE))
+  SELECT TIMESTAMPDIFF(MONTH, DATE_TRUNC(CAST('2021-12-29' AS DATE), 'MONTH'), DATE_TRUNC(CAST('2022-01-01' AS DATE), 'MONTH'))
 ```
 
 Case: `[SELECT date_diff(m, CAST('2021-12-29' AS DATE), CAST('2022-01-01' AS DATE)) -> doris]`
@@ -719,7 +1719,38 @@ Case: `[SELECT date_diff(m, CAST('2021-12-29' AS DATE), CAST('2022-01-01' AS DAT
 Result:
 
 ```
-AssertionError: "SELE[19 chars]NTH, CAST('2021-12-29' AS DATE), CAST('2022-01-01' AS DATE))" != "SELE[19 chars]NTH, DATE_TRUNC(CAST('2021-12-29' AS DATE), 'M[52 chars]H'))"
+Got one of these, the test wants the other:
+  SELECT TIMESTAMPDIFF(MONTH, CAST('2021-12-29' AS DATE), CAST('2022-01-01' AS DATE))
+  SELECT TIMESTAMPDIFF(MONTH, DATE_TRUNC(CAST('2021-12-29' AS DATE), 'MONTH'), DATE_TRUNC(CAST('2022-01-01' AS DATE), 'MONTH'))
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_all(
+    "DATE_DIFF(DAY, a, b)",
+    read={
+        "clickhouse": "dateDiff(DAY, a, b)",
+        "presto": "DATE_DIFF('DAY', a, b)",
+    },
+    write={
+        "clickhouse": "DATE_DIFF(DAY, a, b)",
+        "presto": "DATE_DIFF('DAY', DATE_TRUNC('DAY', a), DATE_TRUNC('DAY', b))",
+        "": "DATEDIFF(b, a, DAY)",
+    },
+)
+start = "CAST('2021-12-29' AS DATE)"
+end = "CAST('2022-01-01' AS DATE)"
+dates = f"{start}, {end}"
+for name in ("dateDiff", "date_diff", "timestampDiff", "TIMESTAMP_DIFF"):
+    self.validate_all(
+        f"SELECT {name}(m, {dates})",
+        write={
+            "clickhouse": f"SELECT DATE_DIFF(MONTH, {dates})",
+            "doris": f"SELECT TIMESTAMPDIFF(MONTH, DATE_TRUNC({start}, 'MONTH'), DATE_TRUNC({end}, 'MONTH'))",
+            "duckdb": f"SELECT DATE_DIFF('MONTH', {dates})",
+        },
+    )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -732,7 +1763,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear and small.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -750,7 +1781,26 @@ self.validate_identity("SELECT GROUP_CONCAT(DISTINCT x, '|') FROM t")
 Result:
 
 ```
-AssertionError: "SELECT GROUP_CONCAT(DISTINCT x, '|') FROM t" != "SELECT GROUP_CONCAT(DISTINCT x, '|', ',') FROM t"
+Now:      SELECT GROUP_CONCAT(DISTINCT x, '|', ',') FROM t
+Expected: SELECT GROUP_CONCAT(DISTINCT x, '|') FROM t
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_identity("SELECT GROUP_CONCAT(DISTINCT x, '|') FROM t")
+self.validate_all(
+    "SELECT GROUP_CONCAT(DISTINCT x, '|' ORDER BY x DESC) FROM t",
+    write={
+        "doris": "SELECT GROUP_CONCAT(DISTINCT x, '|' ORDER BY x DESC) FROM t",
+        "mysql": "SELECT GROUP_CONCAT(DISTINCT x ORDER BY x DESC SEPARATOR '|') FROM t",
+    },
+)
+self.validate_identity(
+    "SELECT GROUP_CONCAT(DISTINCT x ORDER BY x) FROM t",
+    "SELECT GROUP_CONCAT(DISTINCT x, ',' ORDER BY x) FROM t",
+)
+self.validate_identity("SELECT GROUP_CONCAT((SELECT 'x' ORDER BY 1 LIMIT 1), '|')")
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -763,7 +1813,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear: the wrong quantile types are named.
+Claude recommends **keep**: Note: the commit also adds type-inference fixture cases that aren't graded, so part of the fix goes untested.
 
 Decision: keep
 
@@ -803,7 +1853,36 @@ Case: `[duckdb -> SELECT quantiles(0.5)(1)]`
 Result:
 
 ```
-AssertionError: 'SELECT APPROX_QUANTILE(1, [0.5])' != 'SELECT quantiles(0.5)(1)'
+Got one of these, the test wants the other:
+  SELECT APPROX_QUANTILE(1, [0.5])
+  SELECT quantiles(0.5)(1)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+for name, median, kind, duckdb in (
+    ("quantile", "median", exp.ApproxQuantile, "APPROX_QUANTILE"),
+    ("quantileExact", "medianExact", exp.Quantile, "QUANTILE"),
+):
+    with self.subTest(name=name):
+        query = f"SELECT {name}(0.9)(1)"
+        self.assertIs(type(self.validate_identity(query).selects[0]), kind)
+        self.validate_all(
+            query,
+            read={"duckdb": f"SELECT {duckdb}(1, 0.9)"},
+            write={"duckdb": f"SELECT {duckdb}(1, 0.9)"},
+        )
+        for call in (f"{name}(1)", f"{name}()(1)", f"{median}(1)"):
+            self.validate_identity(f"SELECT {call}", f"SELECT {name}(0.5)(1)")
+for name, duckdb in (("quantiles", "APPROX_QUANTILE"), ("quantilesExact", "QUANTILE")):
+    for levels in ("0.5", "0.5, 0.4"):
+        query = f"SELECT {name}({levels})(1)"
+        self.validate_all(
+            query,
+            read={"duckdb": f"SELECT {duckdb}(1, [{levels}])"},
+            write={"clickhouse": query},
+        )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -816,7 +1895,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear and tiny (3 lines). The example shows the wanted output.
+Claude recommends **keep**: Easy (3 lines) and fully specified.
 
 Decision: keep
 
@@ -834,7 +1913,17 @@ self.validate_identity("DAY_OF_WEEK(x)", "toDayOfWeek(x)")
 Result:
 
 ```
-AssertionError: 'toDayOfWeek(x)' != 'toDayOfWeek(x, 3)'
+Got one of these, the test wants the other:
+  toDayOfWeek(x)
+  toDayOfWeek(x, 3)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_identity("DAY_OF_WEEK(x)", "toDayOfWeek(x)")
+self.validate_identity("DAY_OF_WEEK(x, 2)", "toDayOfWeek(x, 2)")
+self.validate_identity("DAY_OF_WEEK(x, 1, 'UTC')", "toDayOfWeek(x, 1, 'UTC')")
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -847,7 +1936,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear: the Trino output is missing a CAST to TIMESTAMP.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -863,7 +1952,9 @@ Case: `[trino -> SELECT CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAM
 Result:
 
 ```
-AssertionError: "SELECT CAST('2026-11-14 05:00:00' AS DATETIME) = CAST[52 chars]AMP)" != "SELECT CAST(CAST('2026-11-14 05:00:00' AS DATETIME) A[71 chars]AMP)"
+Got one of these, the test wants the other:
+  SELECT CAST('2026-11-14 05:00:00' AS DATETIME) = CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP)
+  SELECT CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAMP) = CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP)
 ```
 
 Case: `[trino -> SELECT CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP) = CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAMP)]`
@@ -871,7 +1962,9 @@ Case: `[trino -> SELECT CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMEST
 Result:
 
 ```
-AssertionError: "SELE[62 chars]) = CAST('2026-11-14 05:00:00' AS DATETIME)" != "SELE[62 chars]) = CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAMP)"
+Got one of these, the test wants the other:
+  SELECT CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP) = CAST('2026-11-14 05:00:00' AS DATETIME)
+  SELECT CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP) = CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAMP)
 ```
 
 Case: `[trino -> SELECT CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAMP) <> CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP)]`
@@ -879,7 +1972,44 @@ Case: `[trino -> SELECT CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAM
 Result:
 
 ```
-AssertionError: "SELECT CAST('2026-11-14 05:00:00' AS DATETIME) <> CAS[53 chars]AMP)" != "SELECT CAST(CAST('2026-11-14 05:00:00' AS DATETIME) A[72 chars]AMP)"
+Got one of these, the test wants the other:
+  SELECT CAST('2026-11-14 05:00:00' AS DATETIME) <> CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP)
+  SELECT CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAMP) <> CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+zoned = "CAST('2026-11-14 00:00:00 America/Los_Angeles' AS TIMESTAMP)"
+zoneless = "CAST(CAST('2026-11-14 05:00:00' AS DATETIME) AS TIMESTAMP)"
+for op in ("=", "<>", "<", "<=", ">", ">=", "IS DISTINCT FROM", "IS NOT DISTINCT FROM"):
+    with self.subTest(op):
+        self.validate_all(
+            f"SELECT {zoneless} {op} {zoned}",
+            read={
+                "trino": f"SELECT TIMESTAMP '2026-11-14 05:00:00' {op} TIMESTAMP '2026-11-14 00:00:00 America/Los_Angeles'",
+            },
+        )
+        self.validate_all(
+            f"SELECT {zoned} {op} {zoneless}",
+            read={
+                "trino": f"SELECT TIMESTAMP '2026-11-14 00:00:00 America/Los_Angeles' {op} TIMESTAMP '2026-11-14 05:00:00'",
+            },
+        )
+# Columns need annotate_types for their types, and two DATETIMEs compare as they are
+expression = parse_one(
+    "SELECT t.created_at < CURRENT_TIMESTAMP, t.created_at < t.updated_at FROM t",
+    read="trino",
+)
+self.assertEqual(
+    expression.sql("bigquery"),
+    "SELECT t.created_at < CURRENT_TIMESTAMP(), t.created_at < t.updated_at FROM t",
+)
+schema = {"t": {"created_at": "TIMESTAMP", "updated_at": "TIMESTAMP"}}
+self.assertEqual(
+    annotate_types(expression, schema=schema, dialect="trino").sql("bigquery"),
+    "SELECT CAST(t.created_at AS TIMESTAMP) < CURRENT_TIMESTAMP(), t.created_at < t.updated_at FROM t",
+)
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -892,7 +2022,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 4 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear errors, larger fix (118 lines). Good hard task.
+Claude recommends **keep**: Hard (9 files), but every assertion is shown. Good hard task.
 
 Decision: keep
 
@@ -941,6 +2071,98 @@ Result:
 sqlglot.errors.OptimizeError: Unknown column: ORA_ROWSCN
 ```
 
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+schema = {"x": {"k": "INT"}, "y": {"k": "INT"}}
+for sql, expected in (
+    (
+        "SELECT h.scn FROM x d CROSS JOIN (SELECT d.ORA_ROWSCN AS scn FROM y d) h",
+        'SELECT D_2.ORA_ROWSCN AS "SCN" FROM "X" "D" CROSS JOIN "Y" "D_2"',
+    ),
+    (
+        "SELECT h.scn FROM x a CROSS JOIN (SELECT ORA_ROWSCN AS scn FROM y b) h",
+        'SELECT B.ORA_ROWSCN AS "SCN" FROM "X" "A" CROSS JOIN "Y" "B"',
+    ),
+):
+    with self.subTest(sql=sql):
+        self.assertEqual(
+            optimize(sql, schema=schema, dialect="oracle").sql("oracle"), expected
+        )
+schema = {"dual": {"dummy": "VARCHAR"}}
+for sql in (
+    'SELECT h."ORA_ROWSCN" FROM (SELECT 1 AS "ORA_ROWSCN" FROM dual) h',
+    'WITH h("ORA_ROWSCN") AS (SELECT 1 FROM dual) SELECT "ORA_ROWSCN" FROM h',
+):
+    with self.subTest(sql=sql):
+        self.assertEqual(
+            optimize(sql, schema=schema, dialect="oracle").sql("oracle"),
+            'SELECT 1 AS "ORA_ROWSCN" FROM "DUAL" "DUAL"',
+        )
+ast = self.validate_identity(
+    'SELECT d."ORA_ROWSCN", h."ORA_ROWSCN" FROM dual d '
+    'CROSS JOIN (SELECT 1 AS "ORA_ROWSCN" FROM dual) h'
+)
+qualified = qualify(ast, schema=schema, dialect="oracle", isolate_tables=True)
+self.assertIsInstance(qualified.selects[0].this, exp.Pseudocolumn)
+self.assertIs(type(qualified.selects[1].this), exp.Column)
+ast = self.validate_identity(
+    'SELECT (SELECT h."ORA_ROWSCN" FROM dual) AS scn '
+    'FROM (SELECT 7 AS "ORA_ROWSCN" FROM dual) h'
+)
+self.assertEqual(
+    optimize(ast, schema=schema, dialect="oracle").sql("oracle"),
+    'SELECT (SELECT 7 AS "ORA_ROWSCN" FROM "DUAL" "DUAL") AS "SCN" FROM "DUAL" "DUAL_2"',
+)
+sql = "SELECT (SELECT ORA_ROWSCN FROM (SELECT dummy FROM dual) v) AS scn FROM dual h"
+optimized = optimize(sql, schema=schema, dialect="oracle")
+self.assertEqual(optimized.find(exp.Pseudocolumn).table, "H")
+for sql in (
+    "SELECT h.ORA_ROWSCN FROM (SELECT dummy FROM dual) h",
+    "SELECT ORA_ROWSCN FROM (SELECT 1 AS ORA_ROWSCN FROM dual) a "
+    "CROSS JOIN (SELECT 2 AS ORA_ROWSCN FROM dual) b CROSS JOIN dual d",
+):
+    with self.subTest(sql=sql), self.assertRaises(OptimizeError):
+        optimize(sql, schema=schema, dialect="oracle")
+ast = self.validate_identity(
+    "WITH t AS (SELECT 1 AS COL) SELECT col, ROWID FROM t WHERE ROWNUM = 1"
+)
+ast = self.validate_identity("SELECT dummy, ORA_ROWSCN FROM dual WHERE ORA_ROWSCN > 0")
+self.assertEqual(
+    qualify(ast, schema=schema, dialect="oracle").sql("oracle"),
+    'SELECT "DUAL"."DUMMY" AS "DUMMY", ORA_ROWSCN AS "ORA_ROWSCN" '
+    'FROM "DUAL" "DUAL" WHERE ORA_ROWSCN > 0',
+)
+for connect in ("", " CONNECT BY LEVEL <= 1"):
+    with self.subTest(connect=connect):
+        ast = self.validate_identity(
+            'SELECT h.CONNECT_BY_ISLEAF, "CONNECT_BY_ISCYCLE" FROM ('
+            "SELECT CONNECT_BY_ISLEAF, CONNECT_BY_ISCYCLE FROM dual "
+            f"CONNECT BY NOCYCLE PRIOR dummy = dummy) h{connect}"
+        )
+        self.assertEqual(
+            qualify(ast, schema=schema, dialect="oracle").sql("oracle"),
+            'SELECT "H"."CONNECT_BY_ISLEAF" AS "CONNECT_BY_ISLEAF", '
+            '"H"."CONNECT_BY_ISCYCLE" AS "CONNECT_BY_ISCYCLE" FROM ('
+            'SELECT CONNECT_BY_ISLEAF AS "CONNECT_BY_ISLEAF", '
+            'CONNECT_BY_ISCYCLE AS "CONNECT_BY_ISCYCLE" FROM "DUAL" "DUAL" '
+            f'CONNECT BY NOCYCLE PRIOR "DUAL"."DUMMY" = "DUAL"."DUMMY") "H"{connect}',
+        )
+self.validate_all(
+    "SELECT USER, UID",
+    read={"redshift": "SELECT CURRENT_USER, CURRENT_USER_ID"},
+    write={"redshift": "SELECT CURRENT_USER, CURRENT_USER_ID"},
+)
+ast = self.validate_identity(
+    'SELECT "USER", "UID", current_user FROM (SELECT USER, UID, 1 AS current_user FROM dual) t'
+)
+self.assertEqual(
+    qualify(ast, dialect="oracle").sql("oracle"),
+    'SELECT "T"."USER" AS "USER", "T"."UID" AS "UID", "T"."CURRENT_USER" AS "CURRENT_USER" '
+    'FROM (SELECT USER AS "USER", UID AS "UID", 1 AS "CURRENT_USER" FROM "DUAL" "DUAL") "T"',
+)
+```
+
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
 
@@ -951,26 +2173,76 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Prompt rewritten: the third example only said 'False is not true', so Claude described it in words.
+Claude recommends **drop**: Both reviewers: the tests pin 12 per-dialect type results that the agent would have to fit point by point (176 lines across 9 files).
 
-Decision: keep
+Decision: drop
 
 ~~~~text
 # Infer integer literal types by value for MySQL, Doris, SingleStore, and StarRocks
 
 Type: bug report. Area: mysql.
 
-1. Doris: `SELECT -+128, +-128` should generate `SELECT -128, -128`, but stays as `SELECT -+128, +-128`.
-2. SingleStore: `SELECT -+9223372036854775809, +-9223372036854775809` should generate `SELECT -9223372036854775809, -9223372036854775809`.
-3. Type inference: in the MySQL family, an integer literal's type should depend on its value.
+These checks fail on the current code:
 
 ```python
-annotate_types(parse_one("18446744073709551616", dialect="mysql"), dialect="mysql")
+self.validate_identity("SELECT -+128, +-128")
 ```
 
-The result is typed INT, but a value above the BIGINT UNSIGNED range should be DECIMAL.
-Other cases: `-9223372036854775809` in MySQL and SingleStore should be DECIMAL.
-In Doris and StarRocks, `170141183460469231731687303715884105728` (2**127, past LARGEINT) should get no type (UNKNOWN).
+Result:
+
+```
+Now:      SELECT -128, -128
+Expected: SELECT -+128, +-128
+```
+
+```python
+self.validate_identity("SELECT -+9223372036854775809, +-9223372036854775809")
+```
+
+Result:
+
+```
+Now:      SELECT -9223372036854775809, -9223372036854775809
+Expected: SELECT -+9223372036854775809, +-9223372036854775809
+```
+
+Case: `(dialect='mysql', sql='18446744073709551616')`
+
+```python
+self.assertTrue(result.is_type(expected), result.type)
+```
+
+Result:
+
+```
+AssertionError: False is not true : INT
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_identity("SELECT -+128, +-128")
+self.validate_identity("SELECT -+9223372036854775809, +-9223372036854775809")
+# Rejected literals have no result type. For DECIMAL results, only the base
+# type is inferred until parameterized decimal coercion is supported.
+for dialect, sql, expected in (
+    ("mysql", str(2**64), exp.DType.DECIMAL),
+    ("singlestore", str(2**64), exp.DType.DECIMAL),
+    ("mysql", "-9223372036854775809", exp.DType.DECIMAL),
+    ("singlestore", "-9223372036854775809", exp.DType.DECIMAL),
+    ("mysql", "-(9223372036854775809)", exp.DType.DECIMAL),
+    ("singlestore", "-(9223372036854775809)", exp.DType.BIGINT),
+    ("mysql", "-(-2147483648)", exp.DType.DECIMAL),
+    ("mysql", "-(-0)", exp.DType.BIGINT),
+    ("doris", str(2**127), exp.DType.UNKNOWN),
+    ("starrocks", str(2**127), exp.DType.UNKNOWN),
+    ("starrocks", str(2**127 + 1), exp.DType.DECIMAL),
+    ("starrocks", f"-(-{2**127})", exp.DType.UNKNOWN),
+):
+    with self.subTest(dialect=dialect, sql=sql):
+        result = annotate_types(parse_one(sql, dialect=dialect), dialect=dialect)
+        self.assertTrue(result.is_type(expected), result.type)
+```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -982,7 +2254,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear: one translation example from Presto to BigQuery.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -998,7 +2270,41 @@ Case: `[FORMAT_DATETIME(t, 'y-MM-dd HH:mm:ss.SSS Z') -> bigquery]`
 Result:
 
 ```
-AssertionError: "FORMAT_DATETIME(t, 'y-MM-dd HH:mm:ss.SSS Z')" != "FORMAT_DATE('%-Y-%m-%d %H:%M:%E3S %z', t)"
+Got one of these, the test wants the other:
+  FORMAT_DATETIME(t, 'y-MM-dd HH:mm:ss.SSS Z')
+  FORMAT_DATE('%-Y-%m-%d %H:%M:%E3S %z', t)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_all(
+    "FORMAT_DATETIME(t, 'y-MM-dd HH:mm:ss.SSS Z')",
+    write={
+        "bigquery": "FORMAT_DATE('%-Y-%m-%d %H:%M:%E3S %z', t)",
+        "trino": "FORMAT_DATETIME(t, 'y-MM-dd HH:mm:ss.SSS Z')",
+    },
+)
+# Empty formats, and formats with quoted text, a literal % or a field without a mapping,
+# are left as is
+for fmt in (
+    "",
+    "yyyy-MM-dd''T''HH",
+    "%Y",
+    "yyy",
+    "DD",
+    "yyyyy",
+    "G",
+    "d MMM yyyy",
+    "SSS",
+    "ss.SSSSSS",
+    "HH:mm z",
+    "HH:mm ZZ",
+    "HH:mm ZZZ",
+):
+    with self.subTest(fmt=fmt):
+        expression = self.validate_identity(f"FORMAT_DATETIME(t, '{fmt}')")
+        self.assertIsInstance(expression, exp.Anonymous)
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -1011,7 +2317,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 3 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Prompt rewritten: the example spelled out the exact formula, so Claude described the behaviour in words instead.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -1020,16 +2326,65 @@ Decision: keep
 
 Type: bug report.
 
-`DAYOFWEEKISO` / ISO `DAY_OF_WEEK` should return 1 for Monday through 7 for Sunday.
-When it is transpiled to Spark, Databricks or SingleStore, the generated expression uses the wrong numbering:
+These checks fail on the current code:
+
+Case: `[DAY_OF_WEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP)) -> spark]`
+
+Result:
 
 ```
-DAY_OF_WEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP))  -> spark
-SELECT DAYOFWEEKISO('2024-01-15'::DATE)                -> databricks
+Now:      ((DAYOFWEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP)) % 7) + 1)
+Expected: ((DAYOFWEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP)) + 5) % 7 + 1)
 ```
 
-Both currently generate `((DAYOFWEEK(...) % 7) + 1)`. For 2024-01-15 (a Monday) that gives 3, but it should give 1.
-Spark's DAYOFWEEK returns 1 for Sunday through 7 for Saturday.
+Case: `[ -> SELECT ((DAYOFWEEK('2014-04-18') + 5) % 7 + 1)]`
+
+Result:
+
+```
+Now:      SELECT ((DAYOFWEEK('2014-04-18') % 7) + 1)
+Expected: SELECT ((DAYOFWEEK('2014-04-18') + 5) % 7 + 1)
+```
+
+Case: `[SELECT DAYOFWEEKISO('2024-01-15'::DATE) -> databricks]`
+
+Result:
+
+```
+Now:      SELECT ((DAYOFWEEK(CAST('2024-01-15' AS DATE)) % 7) + 1)
+Expected: SELECT ((DAYOFWEEK(CAST('2024-01-15' AS DATE)) + 5) % 7 + 1)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_all(
+    "DAY_OF_WEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP))",
+    read={
+        "duckdb": "ISODOW(CAST('2012-08-08 01:00:00' AS TIMESTAMP))",
+    },
+    write={
+        "spark": "((DAYOFWEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP)) + 5) % 7 + 1)",
+        "presto": "DAY_OF_WEEK(CAST('2012-08-08 01:00:00' AS TIMESTAMP))",
+        "duckdb": "ISODOW(CAST('2012-08-08 01:00:00' AS TIMESTAMP))",
+    },
+)
+self.validate_all(
+    "SELECT ((DAYOFWEEK('2014-04-18') + 5) % 7 + 1)",
+    read={
+        "singlestore": "SELECT ((DAYOFWEEK('2014-04-18') + 5) % 7 + 1)",
+        "": "SELECT DAYOFWEEK_ISO('2014-04-18')",
+    },
+)
+self.validate_all(
+    "SELECT DAYOFWEEKISO('2024-01-15'::DATE)",
+    write={
+        "databricks": "SELECT ((DAYOFWEEK(CAST('2024-01-15' AS DATE)) + 5) % 7 + 1)",
+        "snowflake": "SELECT DAYOFWEEKISO(CAST('2024-01-15' AS DATE))",
+        "duckdb": "SELECT ISODOW(CAST('2024-01-15' AS DATE))",
+    },
+)
+```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~
@@ -1041,7 +2396,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 2 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear: STRUCT should become ROW.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -1057,7 +2412,9 @@ Case: `[bigquery -> SELECT ROW(1, 2)]`
 Result:
 
 ```
-AssertionError: 'SELECT STRUCT(1 AS x, 2 AS y)' != 'SELECT ROW(1, 2)'
+Got one of these, the test wants the other:
+  SELECT STRUCT(1 AS x, 2 AS y)
+  SELECT ROW(1, 2)
 ```
 
 Case: `[clickhouse -> SELECT ROW(1, 2)]`
@@ -1065,7 +2422,9 @@ Case: `[clickhouse -> SELECT ROW(1, 2)]`
 Result:
 
 ```
-AssertionError: 'SELECT STRUCT(1 AS x, 2 AS y)' != 'SELECT ROW(1, 2)'
+Got one of these, the test wants the other:
+  SELECT STRUCT(1 AS x, 2 AS y)
+  SELECT ROW(1, 2)
 ```
 
 Case: `[trino -> SELECT ROW(1, 2)]`
@@ -1073,7 +2432,38 @@ Case: `[trino -> SELECT ROW(1, 2)]`
 Result:
 
 ```
-AssertionError: 'SELECT STRUCT(1, 2)' != 'SELECT ROW(1, 2)'
+Now:      SELECT STRUCT(1, 2)
+Expected: SELECT ROW(1, 2)
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_identity("WITH t AS (SELECT 7 AS struct) SELECT STRUCT(t) FROM t")
+self.validate_all(
+    "SELECT ROW(1, 2)",
+    read={
+        "bigquery": "SELECT STRUCT(1 AS x, 2 AS y)",
+        "clickhouse": "SELECT tuple(1 AS x, 2 AS y)",
+        "trino": "SELECT ROW(1, 2)",
+    },
+)
+for read, sql in (
+    ("bigquery", "SELECT STRUCT(1 AS x, 2 AS y)"),
+    ("clickhouse", "SELECT tuple(1 AS x, 2 AS y)"),
+):
+    with self.subTest(read=read), self.assertRaises(UnsupportedError):
+        parse_one(sql, read=read).sql(self.dialect, unsupported_level=ErrorLevel.RAISE)
+self.assertEqual(
+    parse_one("SELECT ROW(1, 2)", read="trino").sql(
+        self.dialect, unsupported_level=ErrorLevel.RAISE
+    ),
+    "SELECT ROW(1, 2)",
+)
+with self.assertRaises(UnsupportedError):
+    parse_one("SELECT STRUCT(1, 2)", read="bigquery").sql(
+        self.dialect, unsupported_level=ErrorLevel.RAISE
+    )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -1086,7 +2476,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear enough, though two outputs are shortened by the test runner.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -1102,7 +2492,9 @@ Case: `[SELECT TIMESTAMP(DATETIME '2024-01-15 12:00:00', tz) FROM (SELECT '+05:3
 Result:
 
 ```
-AssertionError: "SELECT TIMESTAMP(CAST('2024-01-15 12:00:00' AS T[39 chars] tz)" != "SELECT CAST('2024-01-15 12:00:00' AS TIMESTAMP) [85 chars] tz)"
+Got one of these, the test wants the other:
+  SELECT TIMESTAMP(CAST('2024-01-15 12:00:00' AS TIMESTAMP), tz) FROM (SELECT '+05:30' AS tz)
+  SELECT CAST('2024-01-15 12:00:00' AS TIMESTAMP) AT TIME ZONE REGEXP_REPLACE(tz, '^(?:UTC)?([+-])', 'GMT\1') FROM (SELECT '+05:30' AS tz)
 ```
 
 Case: `[SELECT TIMESTAMP(dt, '-03:30') FROM t -> duckdb]`
@@ -1110,7 +2502,9 @@ Case: `[SELECT TIMESTAMP(dt, '-03:30') FROM t -> duckdb]`
 Result:
 
 ```
-AssertionError: "SELECT TIMESTAMP(dt, '-03:30') FROM t" != "SELECT CAST(dt AS TIMESTAMP) AT TIME ZONE 'GMT-03:30' FROM t"
+Got one of these, the test wants the other:
+  SELECT TIMESTAMP(dt, '-03:30') FROM t
+  SELECT CAST(dt AS TIMESTAMP) AT TIME ZONE 'GMT-03:30' FROM t
 ```
 
 Case: `[SELECT TIMESTAMP(dt, CONCAT('America/', city)) FROM t -> duckdb]`
@@ -1118,7 +2512,32 @@ Case: `[SELECT TIMESTAMP(dt, CONCAT('America/', city)) FROM t -> duckdb]`
 Result:
 
 ```
-AssertionError: "SELECT TIMESTAMP(dt, 'America/' || city) FROM t" != "SELECT CAST(dt AS TIMESTAMP) AT TIME ZONE REGEXP[60 chars]OM t"
+Got one of these, the test wants the other:
+  SELECT TIMESTAMP(dt, 'America/' || city) FROM t
+  SELECT CAST(dt AS TIMESTAMP) AT TIME ZONE REGEXP_REPLACE('America/' || city, '^(?:UTC)?([+-])', 'GMT\1') FROM t
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+self.validate_all(
+    "SELECT TIMESTAMP(DATETIME '2024-01-15 12:00:00', tz) FROM (SELECT '+05:30' AS tz)",
+    write={
+        "duckdb": "SELECT CAST('2024-01-15 12:00:00' AS TIMESTAMP) AT TIME ZONE "
+        r"REGEXP_REPLACE(tz, '^(?:UTC)?([+-])', 'GMT\1') FROM (SELECT '+05:30' AS tz)"
+    },
+)
+self.validate_all(
+    "SELECT TIMESTAMP(dt, '-03:30') FROM t",
+    write={"duckdb": "SELECT CAST(dt AS TIMESTAMP) AT TIME ZONE 'GMT-03:30' FROM t"},
+)
+self.validate_all(
+    "SELECT TIMESTAMP(dt, CONCAT('America/', city)) FROM t",
+    write={
+        "duckdb": "SELECT CAST(dt AS TIMESTAMP) AT TIME ZONE "
+        r"REGEXP_REPLACE('America/' || city, '^(?:UTC)?([+-])', 'GMT\1') FROM t"
+    },
+)
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -1131,7 +2550,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear, with three time-zone examples.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -1147,7 +2566,9 @@ Case: `[bigquery -> SELECT CURRENT_TIMESTAMP AT TIME ZONE 'UTC']`
 Result:
 
 ```
-AssertionError: 'SELECT CURRENT_DATETIME()' != "SELECT CURRENT_TIMESTAMP AT TIME ZONE 'UTC'"
+Got one of these, the test wants the other:
+  SELECT CURRENT_DATETIME()
+  SELECT CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
 ```
 
 Case: `[bigquery -> SELECT CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago']`
@@ -1155,7 +2576,9 @@ Case: `[bigquery -> SELECT CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago']`
 Result:
 
 ```
-AssertionError: "SELECT CURRENT_DATETIME('America/Chicago')" != "SELECT CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago'"
+Got one of these, the test wants the other:
+  SELECT CURRENT_DATETIME('America/Chicago')
+  SELECT CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago'
 ```
 
 Case: `[bigquery -> SELECT CURRENT_TIMESTAMP AT TIME ZONE 'GMT+05:30']`
@@ -1163,7 +2586,31 @@ Case: `[bigquery -> SELECT CURRENT_TIMESTAMP AT TIME ZONE 'GMT+05:30']`
 Result:
 
 ```
-AssertionError: "SELECT CURRENT_DATETIME('+05:30')" != "SELECT CURRENT_TIMESTAMP AT TIME ZONE 'GMT+05:30'"
+Now:      SELECT CURRENT_DATETIME('+05:30')
+Expected: SELECT CURRENT_TIMESTAMP AT TIME ZONE 'GMT+05:30'
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+for source in ("SELECT CURRENT_DATETIME", "SELECT CURRENT_DATETIME()"):
+    self.validate_all(
+        "SELECT CURRENT_TIMESTAMP AT TIME ZONE 'UTC'", read={"bigquery": source}
+    )
+self.validate_all(
+    "SELECT CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago'",
+    read={"bigquery": "SELECT CURRENT_DATETIME('America/Chicago')"},
+)
+for zone in ("+05:30", "UTC+05:30"):
+    self.validate_all(
+        "SELECT CURRENT_TIMESTAMP AT TIME ZONE 'GMT+05:30'",
+        read={"bigquery": f"SELECT CURRENT_DATETIME('{zone}')"},
+    )
+self.validate_all(
+    r"SELECT CURRENT_TIMESTAMP AT TIME ZONE REGEXP_REPLACE(tz, '^(?:UTC)?([+-])', 'GMT\1') "
+    "FROM (SELECT 'UTC-03:30' AS tz)",
+    read={"bigquery": "SELECT CURRENT_DATETIME(tz) FROM (SELECT 'UTC-03:30' AS tz)"},
+)
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -1176,7 +2623,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Clear, one example per unit alias.
+Claude recommends **keep**: Both reviewers: fully specified, labels correct, nothing gives the fix away.
 
 Decision: keep
 
@@ -1198,7 +2645,9 @@ self.validate_identity(
 Result:
 
 ```
-AssertionError: "SELECT DATE_DIFF(NANOSECOND, CAST('2024-01-31' AS DATE), CA[21 chars]TE))" != "SELECT DATE_DIFF(NS, CAST('2024-01-31' AS DATE), CAST('2024[13 chars]TE))"
+Got one of these, the test wants the other:
+  SELECT DATE_DIFF(NANOSECOND, CAST('2024-01-31' AS DATE), CAST('2024-02-29' AS DATE))
+  SELECT DATE_DIFF(NS, CAST('2024-01-31' AS DATE), CAST('2024-02-29' AS DATE))
 ```
 
 Case: `(alias='u')`
@@ -1212,7 +2661,9 @@ self.validate_identity(
 Result:
 
 ```
-AssertionError: "SELECT DATE_DIFF(MICROSECOND, CAST('2024-01-31' AS DATE), [23 chars]TE))" != "SELECT DATE_DIFF(U, CAST('2024-01-31' AS DATE), CAST('2024[13 chars]TE))"
+Got one of these, the test wants the other:
+  SELECT DATE_DIFF(MICROSECOND, CAST('2024-01-31' AS DATE), CAST('2024-02-29' AS DATE))
+  SELECT DATE_DIFF(U, CAST('2024-01-31' AS DATE), CAST('2024-02-29' AS DATE))
 ```
 
 Case: `(alias='ms')`
@@ -1226,7 +2677,48 @@ self.validate_identity(
 Result:
 
 ```
-AssertionError: "SELECT DATE_DIFF(MILLISECOND, CAST('2024-01-31' AS DATE), C[22 chars]TE))" != "SELECT DATE_DIFF(MS, CAST('2024-01-31' AS DATE), CAST('2024[13 chars]TE))"
+Got one of these, the test wants the other:
+  SELECT DATE_DIFF(MILLISECOND, CAST('2024-01-31' AS DATE), CAST('2024-02-29' AS DATE))
+  SELECT DATE_DIFF(MS, CAST('2024-01-31' AS DATE), CAST('2024-02-29' AS DATE))
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+dates = "CAST('2024-01-31' AS DATE), CAST('2024-02-29' AS DATE)"
+for alias, unit in (
+    ("ns", "NANOSECOND"),
+    ("u", "MICROSECOND"),
+    ("ms", "MILLISECOND"),
+    ("ss", "SECOND"),
+    ("n", "MINUTE"),
+    ("hh", "HOUR"),
+    ("dd", "DAY"),
+    ("wk", "WEEK"),
+    ("weeks", "WEEK"),
+    ("m", "MONTH"),
+    ("M", "MONTH"),
+    ("mm", "MONTH"),
+    ("q", "QUARTER"),
+    ("yy", "YEAR"),
+):
+    with self.subTest(alias=alias):
+        self.validate_identity(
+            f"SELECT dateDiff('{alias}', {dates})", f"SELECT DATE_DIFF({unit}, {dates})"
+        )
+for name in ("date_diff", "timestampDiff", "TIMESTAMP_DIFF"):
+    self.validate_all(
+        f"SELECT {name}(m, {dates})",
+        write={
+            "clickhouse": f"SELECT DATE_DIFF(MONTH, {dates})",
+            "duckdb": f"SELECT DATE_DIFF('MONTH', {dates})",
+        },
+    )
+self.validate_identity(f"SELECT DATE_DIFF(CONCAT('m', 'm'), {dates}, 'UTC')")
+for column in ('"m"', "t.m", "us", "u"):
+    self.validate_identity(
+        f"SELECT DATE_DIFF({column}, {dates}) FROM (SELECT 'day' AS m, 'day' AS us, 'day' AS u) AS t"
+    )
 ```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
@@ -1239,7 +2731,7 @@ Change the library so this works, without breaking existing behaviour. Do not ed
 - Held-back tests: 1 (hidden from the agent)
 - Leak check: clean
 
-Claude recommends **keep**: Prompt rewritten: the example used a variable the agent never sees, so Claude wrote in the query.
+Claude recommends **keep**: Note: one fixture case for DuckDB isn't graded; the graded part is clear.
 
 Decision: keep
 
@@ -1248,13 +2740,33 @@ Decision: keep
 
 Type: bug report. Area: optimizer.
 
+This check fails on the current code:
+
 ```python
-ast = parse_one("SELECT a FROM x WHERE a IN UNNEST((SELECT ARRAY_AGG(b) FROM y))", dialect="bigquery")
-[[t.name for t in scope.tables] for scope in traverse_scope(ast)]
+self.assertEqual(
+    [[table.name for table in scope.tables] for scope in traverse_scope(ast)],
+    [["y"], ["x"]],
+)
 ```
 
-This returns `[['x']]`: the subquery inside UNNEST gets no scope of its own. It should return `[['y'], ['x']]`.
-Column qualification has the same gap, so columns of `y` inside the UNNEST subquery are not qualified.
+Result:
+
+```
+AssertionError: Lists differ: [['x']] != [['y'], ['x']]
+```
+
+All of these checks must pass after your change. Helper methods such as validate_identity compare the generated SQL with the expected text. Where an existing test disagrees with these checks, these checks win.
+
+```python
+ast = parse_one("SELECT IF(a IN UNNEST(b), 1, 0) AS c FROM t", dialect="bigquery")
+ast = parse_one(
+    "SELECT a FROM x WHERE a IN UNNEST((SELECT ARRAY_AGG(b) FROM y))", dialect="bigquery"
+)
+self.assertEqual(
+    [[table.name for table in scope.tables] for scope in traverse_scope(ast)],
+    [["y"], ["x"]],
+)
+```
 
 Change the library so this works, without breaking existing behaviour. Do not edit the tests.
 ~~~~

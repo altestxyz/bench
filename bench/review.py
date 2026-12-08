@@ -54,9 +54,9 @@ def render(tasks: list[dict], title: str = "Task review", recs: dict | None = No
         counts[k] = counts.get(k, 0) + 1
     summary = ", ".join(f"{n} {k}" for k, n in sorted(counts.items()))
     if recs:
-        did = ("**What Claude did.** It read every prompt and filled in a recommendation: "
-               "`Decision: keep` or `Decision: drop`,\nwith the reason just above it. Where a prompt "
-               "was unclear or gave the answer away, it rewrote it\nand says so in the reason.\n")
+        did = ("**What Claude did.** It checked every prompt against the real tests and filled in a "
+               "recommendation:\n`Decision: keep` or `Decision: drop`, with the reason just above it. "
+               "Any prompt it rewrote\nsays so in the reason.\n")
         step1 = "Skim the reasons. Change any `Decision:` you disagree with to `keep` or `drop`."
     else:
         did, step1 = "", "Set every `Decision:` to `keep` or `drop`."
