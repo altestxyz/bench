@@ -38,8 +38,13 @@ class OracleModel:
 
 def apply_patch(workdir: str, patch: str) -> bool:
     p = Path(workdir) / ".candidate.patch"; p.write_text(patch)
-    r = sh("git apply --whitespace=nowarn .candidate.patch", workdir); p.unlink()
-    return r.returncode == 0
+    ok = False  # model-written diffs often have wrong hunk counts or drifted context: dry-run, then apply
+    for check, cmd in (("git apply --check --recount .candidate.patch", "git apply --recount --whitespace=nowarn .candidate.patch"),
+                       ("patch -p1 --fuzz=3 --dry-run -s -i .candidate.patch", "patch -p1 --fuzz=3 --no-backup-if-mismatch -s -i .candidate.patch")):
+        if sh(check, workdir).returncode == 0 and sh(cmd, workdir).returncode == 0:
+            ok = True; break
+    p.unlink()
+    return ok
 
 
 def run_task(task: dict, model, src: str, root: str) -> dict:
@@ -122,7 +127,7 @@ def extract_diff(text: str) -> str:
 
 class ApiModel:
     """Any OpenAI-style endpoint: local llama.cpp, Kaggle vLLM or the Kaggle proxy. Patch format, L1 context."""
-    def __init__(self, name: str, base_url: str, model: str, api_key: str = "none", max_tokens: int = 2048):
+    def __init__(self, name: str, base_url: str, model: str, api_key: str = "none", max_tokens: int = 8192):
         self.name, self.base_url, self.model, self.api_key, self.max_tokens = name, base_url, model, api_key, max_tokens
 
     def patch(self, task: dict, workdir: str) -> dict:

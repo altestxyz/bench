@@ -52,9 +52,12 @@ def execute(cmd: str, wd: str) -> tuple[str, bool]:
         return trim("\n".join(fails) or r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "no output"), False
     if op == "PATCH":
         d = extract_diff(cmd)
+        from bench.runner import apply_patch
+        if d and apply_patch(wd, d):
+            return "Patch applied.", False
         Path(wd, ".a.patch").write_text(d)
-        r = sh("git apply --whitespace=nowarn .a.patch", wd); Path(wd, ".a.patch").unlink()
-        return ("Patch applied." if r.returncode == 0 else "Patch failed: " + trim(r.stderr)), False
+        r = sh("git apply --recount .a.patch", wd); Path(wd, ".a.patch").unlink()
+        return "Patch failed: " + trim(r.stderr or "no diff found; send a ```diff block"), False
     return f"Unknown command {op}.", False
 
 
@@ -63,7 +66,7 @@ def shquote(s: str) -> str:
 
 
 class AgentModel:
-    def __init__(self, name, base_url, model, api_key="none", turn_cap=25, max_tokens=1024):
+    def __init__(self, name, base_url, model, api_key="none", turn_cap=25, max_tokens=8192):
         self.name, self.base_url, self.model, self.api_key = name, base_url, model, api_key
         self.turn_cap, self.max_tokens = turn_cap, max_tokens
 

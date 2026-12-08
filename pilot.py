@@ -23,6 +23,8 @@ PRICE_EST = {"claude": (15.0, 75.0), "gemini": (2.5, 15.0), "gpt": (2.5, 15.0)}
 def sh(c): return subprocess.run(c, shell=True, capture_output=True, text=True)
 
 def main():
+    os.environ.setdefault("BENCH_TRANSCRIPT", str(OUT / "transcripts.jsonl"))
+    import bench.client as _c; _c.TRANSCRIPT = os.environ["BENCH_TRANSCRIPT"]
     from bench.scheduler import task_order, Budget, run_rounds
     from bench.runner import run_task, ApiModel
     from bench.agent import AgentModel
@@ -71,7 +73,7 @@ def main():
         r["usd_est"] = round(price(name, r), 4); r["usd"] = r["usd_est"]
         return r
 
-    s = run_rounds(tasks, list(models), run_fn, OUT / "pilot_runs.jsonl",
+    s = run_rounds(tasks, list(models), run_fn, OUT / os.environ.get("PILOT_LOG", "pilot_runs_v2.jsonl"),
                    Budget(daily=45.0, monthly=150.0), SEED, N_TASKS, default_cost=1.0)
     print("summary:", s)
     sh(f"rm -rf {SRC} {OUT / 'wd'}")
