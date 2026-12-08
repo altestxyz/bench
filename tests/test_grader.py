@@ -21,3 +21,12 @@ def test_real_pytest_run(tmp_path):
     r = run_tests(str(tmp_path))
     assert r["tests/test_x.py::test_ok"] == "PASSED"
     assert r["tests/test_x.py::test_bad"] == "FAILED"
+
+
+def test_failing_subtests_fail_the_test():
+    out = """PASSED tests/t.py::T::test_a
+SUBFAILED(sql='x') tests/t.py::T::test_a - AssertionError: 'a' != 'b'
+SUBFAILED[SELECT DIV(7 - 1, 2) -> duckdb] (source='x') tests/t.py::T::test_a
+PASSED tests/t.py::T::test_b
+"""
+    assert parse(out) == {"tests/t.py::T::test_a": "FAILED", "tests/t.py::T::test_b": "PASSED"}

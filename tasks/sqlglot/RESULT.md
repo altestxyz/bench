@@ -26,7 +26,12 @@ Built with `python -m bench.build_tasks kaggle/t4_miner/t4_result.json <sqlglot 
 - Review round 2 (Sonnet and Opus, independently): no factual errors, all held-back tests fail at
   the parent and pass at the fix. Both drop `1ff6e96406` (12 per-dialect type values to fit).
   Recommendation in `recommendations.json`: keep 28, drop 1.
-- Not yet done: a person has to confirm and sign `Reviewed by:` in `review.md`.
+- Signed off by Al on Dec 8: `approved.jsonl` has the 28 kept tasks.
+- Proof re-run in a clean container (`verify.json`): for all 29 tasks, every held-back test fails
+  at the parent commit and passes with the real fix, and the leak check finds nothing in any prompt.
+- Grader fix found while proving it: pytest 9 reports a unittest test with failing subtests as
+  PASSED plus `SUBFAILED[...]` lines. `parse()` ignored those, so a partial fix could have been
+  graded as a pass on 12 of these tasks. It now fails the test when any subtest fails.
 - Known gaps: fixture-driven tests (`tests/fixtures/*.sql`) are not held back or shown (affects
   `0c6ca32315` and `b08c2e47d7`, where part of the fix goes ungraded). 15 failing examples still say
   "Got one of these, the test wants the other" when the string appears in the test as both input and
