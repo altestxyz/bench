@@ -17,6 +17,7 @@ SEED, N_TASKS = 20261208, 10
 FRONTIER_WANT = ["claude-opus", "gemini", "gpt"]  # matched against the proxy's live list; printed before any run
 # List prices per million tokens (input, output), DATED ESTIMATES used only by the budget guard.
 # Token counts are the source of truth; dollars are recomputed from the provider's price on the day.
+FALLBACK_IDS = ["anthropic/claude-opus-5-5@default", "google/gemini-4-argon", "openai/gpt-5.6-terra"]
 PRICE_EST = {"claude": (15.0, 75.0), "gemini": (2.5, 15.0), "gpt": (2.5, 15.0)}
 
 def sh(c): return subprocess.run(c, shell=True, capture_output=True, text=True)
@@ -44,8 +45,12 @@ def main():
         models["qwen7b-agent"] = AgentModel("qwen7b-agent", url, M)
     purl, pkey = os.environ.get("MODEL_PROXY_URL"), os.environ.get("MODEL_PROXY_API_KEY")
     if purl and pkey:
-        req = urllib.request.Request(purl.rstrip("/") + "/models", headers={"Authorization": "Bearer " + pkey})
-        ids = sorted(m["id"] for m in json.load(urllib.request.urlopen(req, timeout=60))["data"])
+        try:
+            req = urllib.request.Request(purl.rstrip("/") + "/models", headers={"Authorization": "Bearer " + pkey})
+            ids = sorted(m["id"] for m in json.load(urllib.request.urlopen(req, timeout=60))["data"])
+        except Exception as e:  # the proxy does not always list models; use the ids from blogs 1 and 2
+            print("proxy did not list models:", e)
+            ids = FALLBACK_IDS
         print("proxy models:", ids)
         for want in FRONTIER_WANT:
             pick = next((i for i in ids if want in i.lower()), None)
