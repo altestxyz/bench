@@ -81,3 +81,48 @@ class NoChangeModel:
     name = "no-change"
     def patch(self, task: dict, workdir: str) -> dict:
         return {"patch": "", "said_done": True, "input_tokens": 0, "output_tokens": 0, "calls": 1}
+
+
+import re as _re
+from .client import chat
+
+PATCH_PROMPT = """You are fixing a bug in the Python repository below.
+
+Issue:
+{issue}
+
+Repository files (paths only):
+{file_map}
+
+Relevant file contents:
+{context}
+
+Reply with ONE unified diff (git format, paths starting a/ and b/) that fixes the issue.
+Put it in a ```diff code block. Do not change tests."""
+
+
+def extract_diff(text: str) -> str:
+    m = _re.search(r"```(?:diff|patch)?\n(.*?)```", text, _re.S)
+    d = (m.group(1) if m else text).strip("\n") + "\n"
+    return d if "--- " in d and "+++ " in d else ""
+
+
+class ApiModel:
+    """Any OpenAI-style endpoint: local llama.cpp, Kaggle vLLM or the Kaggle proxy. Patch format, L1 context."""
+    def __init__(self, name: str, base_url: str, model: str, api_key: str = "none", max_tokens: int = 2048):
+        self.name, self.base_url, self.model, self.api_key, self.max_tokens = name, base_url, model, api_key, max_tokens
+
+    def patch(self, task: dict, workdir: str) -> dict:
+        files = sh("git ls-files sqlglot", workdir).stdout.split()
+        # L1 gives the file map only; the model names a file, we show it, then it writes the diff.
+        pick = chat(self.base_url, self.model, [{"role": "user", "content":
+                    f"Issue: {task['issue']}\nFiles:\n" + "\n".join(files) +
+                    "\nWhich ONE file most likely needs the fix? Reply with the path only."}],
+                    self.api_key, max_tokens=40)
+        path = next((f for f in files if f in pick["text"]), None)
+        ctx = f"--- {path} ---\n" + Path(workdir, path).read_text()[:24000] if path else "(none)"
+        r = chat(self.base_url, self.model, [{"role": "user", "content": PATCH_PROMPT.format(
+                 issue=task["issue"], file_map="\n".join(files), context=ctx)}], self.api_key, max_tokens=self.max_tokens)
+        return {"patch": extract_diff(r["text"]), "said_done": True, "calls": 2, "picked_file": path,
+                "input_tokens": pick["input_tokens"] + r["input_tokens"],
+                "output_tokens": pick["output_tokens"] + r["output_tokens"]}
