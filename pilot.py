@@ -1,0 +1,75 @@
+"""Pilot (Run order, step 1): 10 dev tasks, both formats, open model on GPU and frontier models via the proxy.
+
+Same file runs anywhere. It uses what it finds:
+  - a GPU  -> serves Qwen2.5-Coder-7B with vLLM and runs it
+  - MODEL_PROXY_URL / MODEL_PROXY_API_KEY (only in notebooks started from kaggle.com/benchmarks/tasks/new)
+            -> runs the frontier models through the proxy
+Every run is appended to pilot_runs.jsonl and skipped on restart.
+"""
+import json, os, subprocess, sys, time, urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+OUT = Path(os.environ.get("PILOT_OUT", "/kaggle/working"))
+SRC = str(OUT / "sqlglot_src")
+SEED, N_TASKS = 20261208, 10
+FRONTIER_WANT = ["claude-opus", "gemini", "gpt"]  # matched against the proxy's live list; printed before any run
+# List prices per million tokens (input, output), DATED ESTIMATES used only by the budget guard.
+# Token counts are the source of truth; dollars are recomputed from the provider's price on the day.
+PRICE_EST = {"claude": (15.0, 75.0), "gemini": (2.5, 15.0), "gpt": (2.5, 15.0)}
+
+def sh(c): return subprocess.run(c, shell=True, capture_output=True, text=True)
+
+def main():
+    from bench.scheduler import task_order, Budget, run_rounds
+    from bench.runner import run_task, ApiModel
+    from bench.agent import AgentModel
+    sh("pip -q install duckdb pandas python-dateutil pytz typing_extensions pytest")
+    if not Path(SRC).exists():
+        sh(f"git clone -q https://github.com/tobymao/sqlglot {SRC}")
+    tasks = task_order(json.load(open(HERE / "tasks_sqlglot.json")), SEED)[:N_TASKS]
+    models = {}
+    if sh("nvidia-smi").returncode == 0:
+        sh("pip -q install vllm")
+        M = "Qwen/Qwen2.5-Coder-7B-Instruct"
+        subprocess.Popen(f"{sys.executable} -m vllm.entrypoints.openai.api_server --model {M} --dtype half "
+                         f"--max-model-len 32768 --tensor-parallel-size 2 --port 8000",
+                         shell=True, stdout=open(OUT / "vllm.log", "w"), stderr=subprocess.STDOUT)
+        for _ in range(180):
+            try: urllib.request.urlopen("http://localhost:8000/v1/models", timeout=5); break
+            except Exception: time.sleep(10)
+        url = "http://localhost:8000/v1"
+        models["qwen7b-patch"] = ApiModel("qwen7b-patch", url, M)
+        models["qwen7b-agent"] = AgentModel("qwen7b-agent", url, M)
+    purl, pkey = os.environ.get("MODEL_PROXY_URL"), os.environ.get("MODEL_PROXY_API_KEY")
+    if purl and pkey:
+        req = urllib.request.Request(purl.rstrip("/") + "/models", headers={"Authorization": "Bearer " + pkey})
+        ids = sorted(m["id"] for m in json.load(urllib.request.urlopen(req, timeout=60))["data"])
+        print("proxy models:", ids)
+        for want in FRONTIER_WANT:
+            pick = next((i for i in ids if want in i.lower()), None)
+            if pick:
+                models[f"{want}-patch"] = ApiModel(f"{want}-patch", purl, pick, pkey)
+                models[f"{want}-agent"] = AgentModel(f"{want}-agent", purl, pick, pkey)
+    print("models this session:", list(models))
+    if not models:
+        print("No GPU and no proxy credential: nothing to run."); return
+
+    def price(name, r):
+        for k, (pi, po) in PRICE_EST.items():
+            if k in name: return (r["input_tokens"] * pi + r["output_tokens"] * po) / 1e6
+        return 0.0
+
+    def run_fn(task, name):
+        r = run_task(task, models[name], SRC, str(OUT / "wd"))
+        r["usd_est"] = round(price(name, r), 4); r["usd"] = r["usd_est"]
+        return r
+
+    s = run_rounds(tasks, list(models), run_fn, OUT / "pilot_runs.jsonl",
+                   Budget(daily=45.0, monthly=150.0), SEED, N_TASKS, default_cost=1.0)
+    print("summary:", s)
+    sh(f"rm -rf {SRC} {OUT / 'wd'}")
+
+if __name__ == "__main__":
+    main()
