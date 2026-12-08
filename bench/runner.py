@@ -68,11 +68,14 @@ def run_task(task: dict, model, src: str, root: str) -> dict:
     # an unapplied patch changed nothing, so it cannot have broken anything
     after = {t: res.get(t, "FAILED") for t in regress} if applied else dict(before)
     g = grade(held, before, after)
+    if out.get("network_flag"):
+        g.passed = False  # P0-5: a run that tried to reach the network counts as a fail
     sh(f"{sys.executable} -m pip -q uninstall -y sqlglot")
     shutil.rmtree(wd, ignore_errors=True)
     return {"passed": g.passed, "heldback_passed": g.heldback_passed, "heldback_total": g.heldback_total,
             "broke_passing": g.broke_passing, "applied": applied, "said_done": out["said_done"],
-            "retried": out.get("retried", False),
+            "retried": out.get("retried", False), "network_flag": out.get("network_flag", False),
+            "turns": out.get("turns", 1),
             "seconds": round(time.time() - t0, 1), **{k: out[k] for k in ("input_tokens", "output_tokens", "calls")}}
 
 
