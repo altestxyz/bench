@@ -27,9 +27,20 @@ def run_tests_full(workdir: str, test_ids: list[str] | None = None,
     return parse(p.stdout), p.stdout
 
 
+_SUB = re.compile(r"^SUB(?P<st>FAILED|ERROR)\b.*?(?:^|\s)(?P<id>\S+\.py::\S+)")
+
+
 def parse(out: str) -> dict[str, str]:
-    res = {}
+    """{test_id: status} from `pytest -rA` output.
+
+    pytest 9 reports a unittest test whose subtests fail as PASSED plus one
+    "SUBFAILED(...) id" line per failing subtest; any failing subtest fails the test."""
+    res, sub = {}, {}
     for line in out.splitlines():
+        m = _SUB.match(line)
+        if m:
+            sub[m["id"]] = "FAILED" if m["st"] == "FAILED" else "ERROR"
+            continue
         # -rA summary lines look like "PASSED tests/x.py::T::t"
         parts = line.split(" ", 1)
         if len(parts) == 2 and parts[0] in {"PASSED", "FAILED", "ERROR", "SKIPPED", "XFAIL", "XPASS"}:
@@ -37,6 +48,9 @@ def parse(out: str) -> dict[str, str]:
             continue
         m = _LINE.match(line)
         if m: res[m["id"]] = m["st"]
+    for t, st in sub.items():
+        if res.get(t) in (None, "PASSED", "XPASS"):
+            res[t] = st
     return res
 
 
