@@ -1,0 +1,13 @@
+{
+ "install_s": 296,
+ "gpu": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
+ "load_s": 300,
+ "up": true,
+ "reply": "```python\ndef reverse_string(s):\n    return s[::-1]\n```",
+ "usage": {
+  "input_tokens": 44,
+  "output_tokens": 16,
+  "seconds": 2.07
+ },
+ "tok_per_s": 28.2
+}
