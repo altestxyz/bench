@@ -12,12 +12,19 @@ _LINE = re.compile(r"^(?P<id>\S+::\S+)\s+(?P<st>PASSED|FAILED|ERROR|SKIPPED|XFAI
 
 def run_tests(workdir: str, test_ids: list[str] | None = None, timeout: int = 900) -> dict[str, str]:
     """Run pytest and return {test_id: status}. test_ids None = the whole suite."""
-    cmd = [sys.executable, "-m", "pytest", "-rA", "-q", "-p", "no:cacheprovider"] + (test_ids or ["tests"])
+    return run_tests_full(workdir, test_ids, timeout)[0]
+
+
+def run_tests_full(workdir: str, test_ids: list[str] | None = None,
+                   timeout: int = 900) -> tuple[dict[str, str], str]:
+    """Like run_tests, but also return pytest's stdout (short tracebacks) for P0-3 symptoms."""
+    cmd = [sys.executable, "-m", "pytest", "-rA", "-q", "-p", "no:cacheprovider",
+           "--tb=short"] + (test_ids or ["tests"])
     try:
         p = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return {t: "TIMEOUT" for t in (test_ids or [])}
-    return parse(p.stdout)
+        return {t: "TIMEOUT" for t in (test_ids or [])}, ""
+    return parse(p.stdout), p.stdout
 
 
 def parse(out: str) -> dict[str, str]:
