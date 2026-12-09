@@ -28,9 +28,17 @@ def main():
     from bench.scheduler import task_order, Budget, run_rounds
     from bench.runner import run_task, ApiModel
     from bench.agent import AgentModel
-    sh("pip -q install duckdb pandas python-dateutil pytz typing_extensions pytest")
+    # install into the interpreter that runs the tests (Kaggle benchmark notebooks use their own venv)
+    sh(f"{sys.executable} -m pip -q install duckdb pandas python-dateutil pytz typing_extensions pytest")
     if not Path(SRC).exists():
         sh(f"git clone -q https://github.com/tobymao/sqlglot {SRC}")
+    # canary: the gold patch must pass before any model is spent on. Stops a broken grader early.
+    from bench.runner import OracleModel
+    canary = json.load(open(HERE / "tasks_sqlglot.json"))[0]
+    cr = run_task(canary, OracleModel(SRC), SRC, "/kaggle/temp/canary")
+    print("canary (gold patch):", cr)
+    if not cr.get("passed"):
+        raise SystemExit("Grader canary failed: the gold patch does not pass here. No model calls made.")
     tasks = task_order(json.load(open(HERE / "tasks_sqlglot.json")), SEED)[:N_TASKS]
     models = {}
     if sh("nvidia-smi").returncode == 0:
