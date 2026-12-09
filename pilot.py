@@ -81,7 +81,7 @@ def main():
         r["usd_est"] = round(price(name, r), 4); r["usd"] = r["usd_est"]
         return r
 
-    s = run_rounds(tasks, list(models), run_fn, OUT / os.environ.get("PILOT_LOG", "pilot_runs_v2.jsonl"),
+    s = run_rounds(tasks, list(models), run_fn, OUT / os.environ.get("PILOT_LOG", "pilot_runs_v3.jsonl"),
                    Budget(daily=45.0, monthly=150.0), SEED, N_TASKS, default_cost=1.0)
     print("summary:", s)
     sh(f"rm -rf {SRC} {OUT / 'wd'}")
