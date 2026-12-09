@@ -13,7 +13,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 OUT = Path(os.environ.get("PILOT_OUT", "/kaggle/working"))
 SRC = str(OUT / "sqlglot_src")
-SEED, N_TASKS = 20261208, 10
+# SMOKE (the default): 3 tasks, both formats, $8 cap. Set BENCH_FULL=1 for the 10-task pilot.
+FULL = os.environ.get("BENCH_FULL") == "1"
+SEED, N_TASKS = 20261208, (10 if FULL else 3)
+DAILY_CAP = 45.0 if FULL else 8.0
 FRONTIER_WANT = ["claude-opus", "gemini", "gpt"]  # matched against the proxy's live list; printed before any run
 # List prices per million tokens (input, output), DATED ESTIMATES used only by the budget guard.
 # Token counts are the source of truth; dollars are recomputed from the provider's price on the day.
@@ -82,7 +85,7 @@ def main():
         return r
 
     s = run_rounds(tasks, list(models), run_fn, OUT / os.environ.get("PILOT_LOG", "pilot_runs_v3.jsonl"),
-                   Budget(daily=45.0, monthly=150.0), SEED, N_TASKS, default_cost=1.0)
+                   Budget(daily=DAILY_CAP, monthly=150.0), SEED, N_TASKS, default_cost=1.0)
     print("summary:", s)
     sh(f"rm -rf {SRC} {OUT / 'wd'}")
 
