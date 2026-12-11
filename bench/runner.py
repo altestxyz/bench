@@ -172,3 +172,66 @@ def _retry(self, task: dict, workdir: str, first: dict, error: str) -> dict:
             "input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"]}
 
 ApiModel.retry = _retry  # ToldFileModel inherits it
+
+
+# --- Fine-tuning ladder arms ("told the place") -------------------------------------------------
+# The model is shown the code chunks the human fix changes, filled out with BM25-retrieved chunks
+# up to a fixed budget. This is the same context format as the LoRA training set
+# (scripts/build_lora_data.py), so base and tuned models see identical prompts.
+#   L1: that context only.   L2: plus the repo's own AGENTS.md (as of the task's parent commit).
+#   L3: L2 plus the 3 most similar past human fixes from tasks/sqlglot/fix_pool.jsonl, which holds
+#       only commits merged before the test window and passed the same leakage filter as training.
+PLACE_BUDGET = 16000
+AGENTS_CHARS = 18000
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_json(name: str):
+    p = ROOT / "tasks" / "sqlglot" / name
+    if p.suffix == ".jsonl":
+        return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def similar_fixes(query: str, pool: list[dict], k: int = 3, max_chars: int = 2500) -> str:
+    from collections import Counter
+    from .retrieve import tokens, rank
+    if not pool:
+        return ""
+    cs = [{"tf": Counter(tokens(p["subject"] + "\n" + p.get("checks", "")))} for p in pool]
+    parts = []
+    for i in rank(cs, query)[:k]:
+        p = pool[i]
+        parts.append(f"### {p['title']}\n```diff\n{p['diff'][:max_chars]}\n```")
+    return "\n\n".join(parts)
+
+
+class PlaceModel(ApiModel):
+    """Told-the-place arm at context rung L1, L2 or L3 (see the note above). One call."""
+    def __init__(self, *a, rung: str = "L1", **kw):
+        super().__init__(*a, **kw)
+        self.rung = rung
+        self.locs = _load_json("fix_locs.json")
+        self.pool = _load_json("fix_pool.jsonl") if rung == "L3" else []
+
+    def build_prompt(self, task: dict, workdir: str) -> str:
+        from .retrieve import context
+        files = sh("git ls-files sqlglot", workdir).stdout.split()
+        must = [tuple(x) for x in self.locs.get(task["task_id"], [])]
+        ctx = context(workdir, task["issue"], PLACE_BUDGET, must=must)
+        issue = task["issue"]
+        if self.rung in ("L2", "L3"):
+            agents = Path(workdir, "AGENTS.md")
+            if agents.exists():
+                issue = ("Project guide (AGENTS.md):\n" + agents.read_text()[:AGENTS_CHARS] + "\n\n" + issue)
+        if self.rung == "L3":
+            ex = similar_fixes(task["issue"], self.pool)
+            if ex:
+                issue += "\n\nSimilar past fixes in this repository, for reference:\n\n" + ex
+        return PATCH_PROMPT.format(issue=issue, file_map="\n".join(files), context=ctx)
+
+    def patch(self, task: dict, workdir: str) -> dict:
+        r = chat(self.base_url, self.model, [{"role": "user", "content": self.build_prompt(task, workdir)}],
+                 self.api_key, max_tokens=self.max_tokens)
+        return {"patch": extract_diff(r["text"]), "said_done": True, "calls": 1, "picked_file": f"place-{self.rung}",
+                "input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"]}

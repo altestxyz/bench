@@ -83,19 +83,24 @@ def context(workdir: str | Path, query: str, budget: int = 16000,
             must: list[tuple[str, int]] | None = None) -> str:
     """Top BM25 chunks up to `budget` characters.
 
-    `must` lists (path, line) locations whose chunks go in first. Only the training-set builder
+    `must` lists (path, line) locations whose chunks always go in, even past the budget. Only the training-set builder
     uses it, so training examples always show the code the human diff changes. Evaluation never
     passes it."""
     cs = chunks(workdir)
     order = rank(cs, query)
-    if must:
-        want = [i for i, c in enumerate(cs) for p, ln in must if c["path"] == p and c["start"] <= ln <= c["end"]]
-        order = list(dict.fromkeys(want + order))
     picked, used = [], 0
+    if must:
+        # The chunks the fix changes always go in, even past the budget; retrieved chunks fill the rest.
+        want = list(dict.fromkeys(i for i, c in enumerate(cs) for p, ln in must
+                                  if c["path"] == p and c["start"] <= ln <= c["end"]))
+        picked = [cs[i] for i in want]
+        used = sum(len(c["text"]) + 60 for c in picked)
+        taken = set(want)
+        order = [i for i in order if i not in taken]
     for i in order:
         size = len(cs[i]["text"]) + 60
         if used + size > budget:
-            if used:
+            if picked:
                 continue
         picked.append(cs[i]); used += size
         if used >= budget:
