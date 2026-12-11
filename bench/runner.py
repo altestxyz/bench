@@ -148,6 +148,22 @@ class ApiModel:
                 "output_tokens": pick["output_tokens"] + r["output_tokens"]}
 
 
+class ToldFileModel(ApiModel):
+    """Control arm: skip the file-picking call and show the files the human fix changed.
+    Separates finding the bug from writing the fix. Never shows the fix or the held-back tests."""
+    def patch(self, task: dict, workdir: str) -> dict:
+        files = sh("git ls-files sqlglot", workdir).stdout.split()
+        budget, parts = 60000, []
+        for f in task["code_files"]:
+            text = Path(workdir, f).read_text() if Path(workdir, f).exists() else ""
+            parts.append(f"--- {f} ---\n" + text[:max(budget // len(task["code_files"]), 4000)])
+        r = chat(self.base_url, self.model, [{"role": "user", "content": PATCH_PROMPT.format(
+                 issue=task["issue"], file_map="\n".join(files), context="\n\n".join(parts))}],
+                 self.api_key, max_tokens=self.max_tokens)
+        return {"patch": extract_diff(r["text"]), "said_done": True, "calls": 1, "picked_file": "told",
+                "input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"]}
+
+
 def _retry(self, task: dict, workdir: str, first: dict, error: str) -> dict:
     r = chat(self.base_url, self.model, [{"role": "user", "content":
              f"Issue: {task['issue']}\nYour diff did not apply:\n{error}\n\nYour diff:\n{first['patch']}\n\n"
@@ -155,4 +171,4 @@ def _retry(self, task: dict, workdir: str, first: dict, error: str) -> dict:
     return {"patch": extract_diff(r["text"]), "calls": 1,
             "input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"]}
 
-ApiModel.retry = _retry
+ApiModel.retry = _retry  # ToldFileModel inherits it

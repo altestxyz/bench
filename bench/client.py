@@ -41,7 +41,7 @@ def chat(base_url: str, model: str, messages: list[dict], api_key: str = "none",
                 q.update({"mct", "no_temp"}); continue  # unknown 400: try the reasoning-model settings once
             raise RuntimeError(f"HTTP {e.code} from proxy for {model}: {msg}") from None
         ch = d["choices"][0]
-        if ch.get("finish_reason") == "length" and max_tokens < 32000:
+        if ch.get("finish_reason") == "length" and max_tokens < 32000 and "localhost" not in url:  # local context is too small
             max_tokens = 32000; continue
         break
     u = d.get("usage") or {}

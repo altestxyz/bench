@@ -9,7 +9,8 @@ notebook only collects patches. `python -m bench.grade_patches` grades them anyw
 
 Inputs:  tasks/sqlglot/approved.jsonl (the 28 reviewed tasks; their `prompt` is the issue text)
 Output:  $PILOT_OUT/patches.jsonl, one line per (task, model), skipped on restart
-Env:     BENCH_GPU_MODEL, BENCH_GPU_ARGS (extra vLLM flags, e.g. "--quantization awq")
+Env:     BENCH_ARMS=patch,told (told = shown the files the human fix changed), BENCH_MAX_TOKENS (default 4096)
+         BENCH_GPU_MODEL, BENCH_GPU_ARGS (extra vLLM flags, e.g. "--quantization awq")
          BENCH_PROXY=1 with MODEL_PROXY_URL, MODEL_PROXY_API_KEY  (only in notebooks started from kaggle.com/benchmarks/tasks/new)
          BENCH_FULL=1 for all 28 tasks (default: 3-task dry run, $3 cap)
          BENCH_MODELS=comma list of substrings to pick from the proxy (default: claude-opus,gemini,gpt)
@@ -115,8 +116,16 @@ def gpu_models() -> dict:
             time.sleep(10)
     else:
         raise SystemExit("vLLM did not come up; see vllm.log")
+    from bench.runner import ToldFileModel
     short = m.split("/")[-1].lower().replace("-instruct", "")
-    return {f"{short}-patch": ApiModel(f"{short}-patch", "http://localhost:8000/v1", m)}
+    mt = int(os.environ.get("BENCH_MAX_TOKENS", "4096"))  # 8192 let Qwen 7B ramble past the 10-minute timeout
+    arms = os.environ.get("BENCH_ARMS", "patch").split(",")
+    out = {}
+    if "patch" in arms:
+        out[f"{short}-patch"] = ApiModel(f"{short}-patch", "http://localhost:8000/v1", m, max_tokens=mt)
+    if "told" in arms:
+        out[f"{short}-told-file"] = ToldFileModel(f"{short}-told-file", "http://localhost:8000/v1", m, max_tokens=mt)
+    return out
 
 
 def main():
