@@ -9,6 +9,9 @@ context the evaluation harness shows. The training builder also forces in the ch
 changes, so the model learns to write diffs against code it can see. The assistant turn is the
 human code diff in a ```diff block (test changes are never in the target).
 
+Also writes fix_pool.jsonl (the kept commits as title + diff, for the L3 rung's retrieved past
+fixes) and fix_locs.json (where each task's human fix lands, for the told-the-place arm).
+
 Exclusions, all counted in OUT_DIR/leakage.md:
   - any commit dated on or after --until, and the task commits themselves
   - reverts, backports and cherry-picks
@@ -108,7 +111,7 @@ def main(argv=None):
     rows = [r.strip("\n").split("\x1f") for r in log.split("\x1e") if r.strip()]
     if not Path(a.worktree).exists():
         git(src, "worktree", "add", "--detach", a.worktree, "HEAD")
-    counts, dups, kept = {}, [], []
+    counts, dups, kept, pool = {}, [], [], []
     def drop(reason):
         counts[reason] = counts.get(reason, 0) + 1
     for sha, date, subject, body in rows:
@@ -146,6 +149,8 @@ def main(argv=None):
         ctx = context(a.worktree, text, a.budget, must=hunk_starts(cdiff))
         fmap = git(a.worktree, "ls-files", "sqlglot")
         prompt = PATCH_PROMPT.format(issue=text, file_map=fmap.strip(), context=ctx)
+        pool.append({"sha": sha[:10], "date": date[:10], "subject": subject,
+                     "title": parse_subject(subject)["title"], "checks": text, "diff": cdiff.strip()})
         kept.append({"messages": [{"role": "user", "content": prompt},
                                   {"role": "assistant", "content": f"```diff\n{cdiff.strip()}\n```"}],
                      "sha": sha[:10], "date": date[:10], "subject": subject,
@@ -155,6 +160,12 @@ def main(argv=None):
     with open(out / "train.jsonl", "w") as f:
         for k in kept:
             f.write(json.dumps(k) + "\n")
+    with open(out / "fix_pool.jsonl", "w") as f:  # for the L3 rung; same commits as training
+        for p in pool:
+            f.write(json.dumps(p) + "\n")
+    # Where each task's human fix lands, for the told-the-place arm (evaluation only).
+    locs = {t["task_id"]: hunk_starts(git(src, "show", "--format=", t["sha"], "--", *t["code_files"])) for t in tasks}
+    (out / "fix_locs.json").write_text(json.dumps(locs, indent=1))
     sims = sorted(k["max_task_similarity"] for k in kept)
     lines = [f"# LoRA training set: leakage report", "",
              f"Source: {src} commits from {a.since} to before {a.until}; tasks start {first_task}.",

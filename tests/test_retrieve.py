@@ -26,3 +26,13 @@ class RetrieveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SimilarFixesTest(unittest.TestCase):
+    def test_picks_the_closest_past_fix(self):
+        from bench.runner import similar_fixes
+        pool = [{"subject": "fix(duckdb): parse STRUCT_PACK", "title": "Parse STRUCT_PACK", "checks": "", "diff": "+a"},
+                {"subject": "fix(clickhouse): quantileTDigest", "title": "QuantileTDigest", "checks": "", "diff": "+b"}]
+        out = similar_fixes("clickhouse quantile tdigest is wrong", pool, k=1)
+        self.assertIn("QuantileTDigest", out)
+        self.assertNotIn("STRUCT_PACK", out)

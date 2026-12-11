@@ -9,7 +9,9 @@ notebook only collects patches. `python -m bench.grade_patches` grades them anyw
 
 Inputs:  tasks/sqlglot/approved.jsonl (the 28 reviewed tasks; their `prompt` is the issue text)
 Output:  $PILOT_OUT/patches.jsonl, one line per (task, model), skipped on restart
-Env:     BENCH_ARMS=patch,told (told = shown the files the human fix changed), BENCH_MAX_TOKENS (default 4096)
+Env:     BENCH_ARMS=patch,told,place-L1,place-L2,place-L3 (told = shown the files the human fix changed;
+         place-Lx = shown the code chunks the fix changes, at context rung L1/L2/L3), BENCH_MAX_TOKENS (default 4096)
+         BENCH_LABEL names the model in the output (e.g. qwen2.5-coder-7b-lora)
          BENCH_GPU_MODEL, BENCH_GPU_ARGS (extra vLLM flags, e.g. "--quantization awq")
          BENCH_PROXY=1 with MODEL_PROXY_URL, MODEL_PROXY_API_KEY  (only in notebooks started from kaggle.com/benchmarks/tasks/new)
          BENCH_FULL=1 for all 28 tasks (default: 3-task dry run, $3 cap)
@@ -116,8 +118,8 @@ def gpu_models() -> dict:
             time.sleep(10)
     else:
         raise SystemExit("vLLM did not come up; see vllm.log")
-    from bench.runner import ToldFileModel
-    short = m.split("/")[-1].lower().replace("-instruct", "")
+    from bench.runner import ToldFileModel, PlaceModel
+    short = os.environ.get("BENCH_LABEL") or m.split("/")[-1].lower().replace("-instruct", "")
     mt = int(os.environ.get("BENCH_MAX_TOKENS", "4096"))  # 8192 let Qwen 7B ramble past the 10-minute timeout
     arms = os.environ.get("BENCH_ARMS", "patch").split(",")
     out = {}
@@ -125,6 +127,10 @@ def gpu_models() -> dict:
         out[f"{short}-patch"] = ApiModel(f"{short}-patch", "http://localhost:8000/v1", m, max_tokens=mt)
     if "told" in arms:
         out[f"{short}-told-file"] = ToldFileModel(f"{short}-told-file", "http://localhost:8000/v1", m, max_tokens=mt)
+    for rung in ("L1", "L2", "L3"):  # fine-tuning ladder: told the place, at each context rung
+        if f"place-{rung}" in arms:
+            out[f"{short}-place-{rung}"] = PlaceModel(f"{short}-place-{rung}", "http://localhost:8000/v1", m,
+                                                    max_tokens=mt, rung=rung)
     return out
 
 
