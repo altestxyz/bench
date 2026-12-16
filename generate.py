@@ -13,6 +13,7 @@ Env:     BENCH_ARMS=patch,told,place-L1,place-L2,place-L3 (told = shown the file
          place-Lx = shown the code chunks the fix changes, at context rung L1/L2/L3), BENCH_MAX_TOKENS (default 4096)
          BENCH_LABEL names the model in the output (e.g. qwen2.5-coder-7b-lora)
          BENCH_GPU_MODEL, BENCH_GPU_ARGS (extra vLLM flags, e.g. "--quantization awq")
+         BENCH_VLLM (pip spec, default vllm==0.35.0)
          BENCH_PROXY=1 with MODEL_PROXY_URL, MODEL_PROXY_API_KEY  (only in notebooks started from kaggle.com/benchmarks/tasks/new)
          BENCH_FULL=1 for all 28 tasks (default: 3-task dry run, $3 cap)
          BENCH_MODELS=comma list of substrings to pick from the proxy (default: claude-opus,gemini,gpt)
@@ -105,7 +106,8 @@ def gpu_models() -> dict:
     import time
     from bench.runner import ApiModel
     m = os.environ.get("BENCH_GPU_MODEL", "Qwen/Qwen2.5-Coder-7B-Instruct")
-    subprocess.run(f"{sys.executable} -m pip -q install vllm", shell=True)
+    # Pinned to the release current at the Dec 2026 runs (the exact version was not logged then).
+    subprocess.run([sys.executable, "-m", "pip", "-q", "install", os.environ.get("BENCH_VLLM", "vllm==0.35.0")])
     ngpu = len(subprocess.run("nvidia-smi -L", shell=True, capture_output=True, text=True).stdout.splitlines())
     subprocess.Popen(f"{sys.executable} -m vllm.entrypoints.openai.api_server --model {m} --dtype half "
                      f"--max-model-len 32768 --tensor-parallel-size {ngpu} --port 8000 "

@@ -26,6 +26,16 @@ def trim(s: str) -> str:
     return s if len(s) <= MAX_CHARS else s[:MAX_CHARS // 2] + "\n...[trimmed]...\n" + s[-MAX_CHARS // 2:]
 
 
+def inside(wd: str, rel: str) -> Path | None:
+    """The path under the working copy that rel names, or None if it is absolute or escapes it
+    (via .. or a symlink). Keeps the model from reading or running files outside its copy."""
+    if not rel or Path(rel).is_absolute() or rel.startswith("~"):
+        return None
+    root = Path(wd).resolve()
+    p = (root / rel).resolve()
+    return p if p == root or root in p.parents else None
+
+
 def execute(cmd: str, wd: str) -> tuple[str, bool]:
     """Returns (observation, network_flag)."""
     if BLOCKED.search(cmd):
@@ -35,18 +45,21 @@ def execute(cmd: str, wd: str) -> tuple[str, bool]:
         return "Empty command.", False
     op = head[0].upper()
     if op == "SEARCH" and len(head) > 1:
-        r = sh(f"grep -rnE {shquote(' '.join(head[1:]))} sqlglot | head -20", wd)
+        r = sh(f"grep -rnE -e {shquote(' '.join(head[1:]))} sqlglot | head -20", wd)
         return trim(r.stdout or "no matches"), False
     if op == "READ" and len(head) >= 2:
-        p = Path(wd, head[1])
-        if not p.is_file() or ".." in head[1]:
+        p = inside(wd, head[1])
+        if p is None or not p.is_file():
             return "No such file.", False
         a = int(head[2]) if len(head) > 2 and head[2].isdigit() else 1
         b = min(int(head[3]) if len(head) > 3 and head[3].isdigit() else a + 119, a + 119)
         lines = p.read_text(errors="ignore").splitlines()[a - 1:b]
         return trim("\n".join(f"{a + i}: {l}" for i, l in enumerate(lines))), False
     if op == "TEST" and len(head) > 1:
-        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", head[1]],
+        t = inside(wd, head[1])
+        if t is None or not t.is_file() or head[1].startswith("-"):
+            return "No such test file.", False
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", str(t)],
                            cwd=wd, capture_output=True, text=True, timeout=300)
         fails = [l for l in r.stdout.splitlines() if l.startswith(("FAILED", "ERROR", "E "))][:12]
         return trim("\n".join(fails) or r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "no output"), False

@@ -13,7 +13,7 @@ shutil.copytree(os.path.dirname(p[0]), dst, dirs_exist_ok=True)
 run = lambda c: (print("+", c, flush=True), subprocess.run(c, shell=True, check=True))
 run(f"git clone -q https://github.com/tobymao/sqlglot {W}/sqlglot_src")
 run(f"{sys.executable} {dst}/scripts/build_lora_data.py {W}/sqlglot_src {dst}/tasks/sqlglot/approved.jsonl {W}/lora-data")
-run(f"{sys.executable} -m pip -q install unsloth")
+run(f"{sys.executable} -m pip -q install {os.environ.get('BENCH_UNSLOTH', 'unsloth==2026.12.7')}")  # release current at the Dec 11 run
 steps = os.environ.get("LORA_MAX_STEPS", "-1")
 run(f"CUDA_VISIBLE_DEVICES=0 {sys.executable} {dst}/scripts/train_lora.py {W}/lora-data/train.jsonl {W}/lora --max-steps {steps}")
 env = dict(os.environ, BENCH_FULL="1", BENCH_GPU_MODEL=f"{W}/lora/merged", BENCH_LABEL="qwen2.5-coder-7b-lora",

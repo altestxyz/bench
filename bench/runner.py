@@ -9,13 +9,25 @@ from .grader import grade, run_tests
 
 
 def sh(cmd: str, cwd: str | None = None) -> subprocess.CompletedProcess:
+    """Fixed command strings only. Anything built from task data, file names or model output goes
+    through run(), which passes an argument list and never starts a shell."""
     return subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True)
+
+
+def run(args: list[str], cwd: str | None = None, env: dict | None = None, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, **kw)
+
+
+def git_show(src: str, sha: str, paths: list[str]) -> str:
+    """The commit's diff limited to paths. '--' stops a path that starts with '-' being read as an option."""
+    return run(["git", "-C", src, "show", sha, "--", *paths]).stdout
 
 
 def prepare(src: str, sha: str, dest: str) -> None:
     """History-cut copy of the repo at the fix's parent commit, without the held-back tests."""
     os.makedirs(dest, exist_ok=True)
-    sh(f"git -C {src} archive {sha}^ | tar -x -C {dest}")
+    archive = subprocess.run(["git", "-C", src, "archive", f"{sha}^"], capture_output=True).stdout
+    subprocess.run(["tar", "-x", "-C", dest], input=archive, capture_output=True)
     sh("git init -q && git add -A && git -c user.name=b -c user.email=b@b commit -qm base", dest)
 
 
@@ -23,8 +35,8 @@ TEST_DEPS = "duckdb pandas python-dateutil pytz typing_extensions pytest"
 
 
 def install(dest: str) -> bool:
-    r = sh(f"SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 {sys.executable} -m pip -q install -e {dest}")
-    return r.returncode == 0
+    env = {**os.environ, "SETUPTOOLS_SCM_PRETEND_VERSION": "0.0.0"}
+    return run([sys.executable, "-m", "pip", "-q", "install", "-e", dest], env=env).returncode == 0
 
 
 class OracleModel:
@@ -32,7 +44,7 @@ class OracleModel:
     name = "oracle"
     def __init__(self, src: str): self.src = src
     def patch(self, task: dict, workdir: str) -> dict:
-        diff = sh(f"git -C {self.src} show {task['sha']} -- {' '.join(task['code_files'])}").stdout
+        diff = git_show(self.src, task["sha"], task["code_files"])
         return {"patch": diff, "said_done": True, "input_tokens": 0, "output_tokens": 0, "calls": 1}
 
 
@@ -69,7 +81,7 @@ def run_task(task: dict, model, src: str, root: str) -> dict:
         for k in ("input_tokens", "output_tokens", "calls"): out[k] += r2[k]
         out["retried"] = True
     # now, and only now, add the held-back tests, then run the touched test files once
-    apply_patch(wd, sh(f"git -C {src} show {task['sha']} -- {' '.join(task['test_files'])}").stdout)
+    apply_patch(wd, git_show(src, task["sha"], task["test_files"]))
     res = run_tests(wd, task["test_files"]) if applied else {}
     held = {t: res.get(t, "FAILED") for t in task["heldback"]}
     # an unapplied patch changed nothing, so it cannot have broken anything
@@ -77,7 +89,7 @@ def run_task(task: dict, model, src: str, root: str) -> dict:
     g = grade(held, before, after)
     if out.get("network_flag"):
         g.passed = False  # P0-5: a run that tried to reach the network counts as a fail
-    sh(f"{sys.executable} -m pip -q uninstall -y sqlglot")
+    run([sys.executable, "-m", "pip", "-q", "uninstall", "-y", "sqlglot"])
     shutil.rmtree(wd, ignore_errors=True)
     return {"passed": g.passed, "heldback_passed": g.heldback_passed, "heldback_total": g.heldback_total,
             "broke_passing": g.broke_passing, "applied": applied, "said_done": out["said_done"],
@@ -90,9 +102,9 @@ def mine_pass_to_pass(task: dict, src: str, root: str) -> list[str]:
     """Tests in the touched files that pass with the gold fix and its tests, excluding held-back ones."""
     wd = os.path.join(root, f"p2p-{task['task_id']}")
     shutil.rmtree(wd, ignore_errors=True); prepare(src, task["sha"], wd); install(wd)
-    apply_patch(wd, sh(f"git -C {src} show {task['sha']} -- {' '.join(task['code_files'] + task['test_files'])}").stdout)
+    apply_patch(wd, git_show(src, task["sha"], task["code_files"] + task["test_files"]))
     res = run_tests(wd, task["test_files"])
-    sh(f"{sys.executable} -m pip -q uninstall -y sqlglot"); shutil.rmtree(wd, ignore_errors=True)
+    run([sys.executable, "-m", "pip", "-q", "uninstall", "-y", "sqlglot"]); shutil.rmtree(wd, ignore_errors=True)
     return sorted(t for t, s in res.items() if s == "PASSED" and t not in task["heldback"])
 
 
