@@ -15,22 +15,30 @@ from .prompts import build
 from .review import render, write_jsonl
 
 
-def sh(cmd: str, cwd=None, env=None) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, env=env)
+def run(args: list[str], cwd=None, env=None) -> subprocess.CompletedProcess:
+    """Argument list, no shell: shas and file names come from the mined data."""
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=env)
 
 
 def prepare(src: str, sha: str, test_files: list[str], d: str) -> str | None:
     """Parent commit + the commit's test changes, installed editable. Returns an error or None."""
     os.makedirs(d, exist_ok=True)
-    steps = [f"git -C {src} archive {sha}^ | tar -x -C {d}",
-             f"git -C {src} show {sha} -- {' '.join(test_files)} > {d}/t.patch",
-             f"git -C {d} init -q && git -C {d} apply t.patch"]
-    for c in steps:
-        r = sh(c, cwd=d)
+    a = subprocess.run(["git", "-C", src, "archive", f"{sha}^"], capture_output=True)
+    if a.returncode:
+        return f"git archive {sha}^: {a.stderr.decode(errors='ignore').strip()[:200]}"
+    x = subprocess.run(["tar", "-x", "-C", d], input=a.stdout, capture_output=True)
+    if x.returncode:
+        return f"tar: {x.stderr.decode(errors='ignore').strip()[:200]}"
+    t = run(["git", "-C", src, "show", sha, "--", *test_files])
+    if t.returncode:
+        return f"git show {sha}: {t.stderr.strip()[:200]}"
+    Path(d, "t.patch").write_text(t.stdout)
+    for c in (["git", "init", "-q"], ["git", "apply", "t.patch"]):
+        r = run(c, cwd=d)
         if r.returncode:
-            return f"{c}: {r.stderr.strip()[:200]}"
+            return f"{' '.join(c)}: {r.stderr.strip()[:200]}"
     env = {**os.environ, "SETUPTOOLS_SCM_PRETEND_VERSION": "0.0.0"}
-    r = sh(f"{sys.executable} -m pip -q install -e {d}", env=env)
+    r = run([sys.executable, "-m", "pip", "-q", "install", "-e", d], env=env)
     return f"install failed: {r.stderr.strip()[-200:]}" if r.returncode else None
 
 
@@ -40,11 +48,11 @@ def main(argv=None):
     ap.add_argument("--repo", default="repo"); ap.add_argument("--work", default=None)
     a = ap.parse_args(argv)
     rows = [r for r in json.loads(Path(a.result).read_text())["rows"] if r.get("status") == "usable"]
-    full = sh(f"git -C {a.src} rev-parse --verify -q HEAD").stdout.strip()
+    full = run(["git", "-C", a.src, "rev-parse", "--verify", "-q", "HEAD"]).stdout.strip()
     work = a.work or tempfile.mkdtemp(prefix="bench-tasks-")
     tasks = []
     for k, r in enumerate(rows):
-        sha = sh(f"git -C {a.src} rev-parse {r['sha']}").stdout.strip() or r["sha"]
+        sha = run(["git", "-C", a.src, "rev-parse", "--verify", "-q", f"{r['sha']}^{{commit}}"]).stdout.strip() or r["sha"]
         d = os.path.join(work, f"t{k}")
         err = prepare(a.src, sha, r["test_files"], d)
         out, diff = "", ""

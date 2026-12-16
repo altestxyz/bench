@@ -22,3 +22,13 @@ def test_read_search_patch(tmp_path):
 
 def test_trim():
     assert len(trim("a" * 10000)) < 1700
+
+def test_paths_stay_inside_the_copy(tmp_path):
+    (tmp_path / "w").mkdir(); wd = _repo(tmp_path / "w")
+    outside = tmp_path / "secret.txt"; outside.write_text("token\n")
+    (tmp_path / "w" / "sqlglot" / "link.py").symlink_to(outside)
+    for c in [f"READ {outside}", "READ /etc/hostname", "READ sqlglot/link.py", "READ ~/.bashrc"]:
+        assert execute(c, wd)[0] == "No such file.", c
+    for c in [f"TEST {outside}", "TEST ../secret.txt", "TEST --version"]:
+        assert execute(c, wd)[0] == "No such test file.", c
+    assert execute("SEARCH -f /etc/hostname", wd)[0] == "no matches"  # a leading - is a pattern, not an option

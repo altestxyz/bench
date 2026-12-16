@@ -1,0 +1,8 @@
+# What sqlglot's own test suite needs, for grading (versions that graded the Dec 2026 runs' tasks).
+# The runner installs each history-cut copy of sqlglot itself with `pip install -e`.
+-r requirements-dev.txt
+duckdb==2.0.1
+pandas==3.1.2
+python-dateutil==4.0.0
+pytz==2026.6
+typing_extensions==4.16.0

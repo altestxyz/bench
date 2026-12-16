@@ -18,7 +18,7 @@ def chat(base_url: str, model: str, messages: list[dict], api_key: str = "none",
             "seconds": round(time.time() - t, 2)}
 import json, subprocess, time, urllib.request, os
 W="/kaggle/working"; out={}
-t=time.time(); subprocess.run("pip -q install vllm", shell=True); out["install_s"]=round(time.time()-t)
+t=time.time(); subprocess.run("pip -q install vllm==0.35.0", shell=True); out["install_s"]=round(time.time()-t)
 out["gpu"]=subprocess.run("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader",shell=True,capture_output=True,text=True).stdout.strip()
 M="Qwen/Qwen2.5-Coder-7B-Instruct"
 srv=subprocess.Popen(f"python -m vllm.entrypoints.openai.api_server --model {M} --dtype half --max-model-len 16384 --tensor-parallel-size 2 --port 8000", shell=True, stdout=open(f"{W}/vllm.log","w"), stderr=subprocess.STDOUT)
